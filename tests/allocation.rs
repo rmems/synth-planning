@@ -78,7 +78,17 @@ fn replay_and_check_without_answer() {
         serde_json::from_str::<serde_json::Value>(&public).unwrap(),
         serde_json::json!({"version":"allocation-v1","seed":42,"problem":{"demand":10,"weights":[1,4],"caps":[6,10]}})
     );
-    fs::write(dir.join("public.json"), public).unwrap();
+    let answer: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.join("one/answer.json")).unwrap()).unwrap();
+    assert_eq!(answer["version"], "allocation-v1");
+    assert_eq!(answer["seed"], 42);
+    assert_eq!(
+        answer["problem_sha256"],
+        format!("{:x}", Sha256::digest(public.as_bytes()))
+    );
+    assert_eq!(answer["allocation"], serde_json::json!([6.0, 4.0]));
+    assert_eq!(answer["cost"], 100.0);
+    fs::write(dir.join("public.json"), &public).unwrap();
     let check = |x: &str| {
         cli()
             .current_dir(&dir)
@@ -92,8 +102,87 @@ fn replay_and_check_without_answer() {
         serde_json::from_slice::<serde_json::Value>(&good.stdout).unwrap(),
         serde_json::json!({"cost":100.0,"optimal":true})
     );
+    for input in ["[6.0000000000000001,4]", "[-1e-400,10]", "[6.0000001e0,4]"] {
+        let rejected = check(input);
+        assert!(!rejected.status.success(), "accepted {input}");
+        assert!(rejected.stdout.is_empty());
+    }
+    assert!(check("[6.0000000000000000,4]").status.success());
+    assert!(check("[0.1,9.9]").status.success());
+    let original_answer = fs::read(dir.join("one/answer.json")).unwrap();
+    let original_sums = fs::read(dir.join("one/SHA256SUMS")).unwrap();
+    let existing = cli()
+        .current_dir(&dir)
+        .args(["generate", "one", "42"])
+        .output()
+        .unwrap();
+    assert!(!existing.status.success());
+    assert!(String::from_utf8_lossy(&existing.stderr).contains("fresh output directory"));
+    assert_eq!(
+        fs::read(dir.join("one/problem.json")).unwrap(),
+        public.as_bytes()
+    );
+    assert_eq!(
+        fs::read(dir.join("one/answer.json")).unwrap(),
+        original_answer
+    );
+    assert_eq!(fs::read(dir.join("one/SHA256SUMS")).unwrap(), original_sums);
+    fs::write(dir.join("zero.json"), r#"{"version":"allocation-v1","seed":0,"problem":{"demand":1,"weights":[1,1],"caps":[0,1]}}"#).unwrap();
+    let zero = cli()
+        .current_dir(&dir)
+        .args(["check", "zero.json", "[1e-400,1]"])
+        .output()
+        .unwrap();
+    assert!(!zero.status.success());
     let bad = check("[8,2]");
     assert!(!bad.status.success() && bad.stdout.is_empty());
     assert!(String::from_utf8_lossy(&bad.stderr).contains("capacity exceeded"));
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn many_equal_weights_remain_feasible_and_optimal() {
+    for (demand, size, weight, cap) in [
+        (10_240_000, 10_000, 3, 2_048),
+        (u32::MAX, 1_000, 1, u32::MAX),
+    ] {
+        let p = Problem {
+            demand,
+            weights: vec![weight; size],
+            caps: vec![cap; size],
+        };
+        let result = p.solve().unwrap();
+        assert!(p.feasible(&result).is_ok());
+        assert!(p.evaluate(&result).unwrap().optimal);
+        if demand == 10_240_000 {
+            assert!(result.iter().all(|&v| v == 1024.0));
+            let score = p.evaluate(&vec![1024.0; size]).unwrap();
+            assert!(score.optimal);
+            assert_eq!(score.cost, 31_457_280_000.0);
+        }
+    }
+}
+
+#[test]
+fn many_varied_weights_with_saturation_stay_feasible() {
+    let n = 10_000;
+    let p = Problem {
+        demand: 1_000_000_000,
+        weights: (0..n).map(|i| i % 997 + 1).collect(),
+        caps: vec![1_000_000; n as usize],
+    };
+    let result = p.solve().unwrap();
+    assert!(p.feasible(&result).is_ok());
+    assert!(p.evaluate(&result).unwrap().optimal);
+    assert!(result.contains(&1_000_000.0));
+    let free_index = result.iter().position(|&x| x < 1_000_000.0).unwrap();
+    let level = f64::from(p.weights[free_index]) * result[free_index];
+    for (&weight, &value) in p.weights.iter().zip(&result) {
+        let marginal = f64::from(weight) * value;
+        if value == 1_000_000.0 {
+            assert!(marginal <= level * (1.0 + 1e-12));
+        } else {
+            assert!((marginal - level).abs() <= level * 1e-12);
+        }
+    }
 }

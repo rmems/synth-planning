@@ -3,6 +3,18 @@ use serde::{Deserialize, Serialize};
 pub const VERSION: &str = "allocation-v1";
 const EPS: f64 = 1e-9;
 
+fn compensated_sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let mut sum = 0.0;
+    let mut correction = 0.0;
+    for value in values {
+        let adjusted = value - correction;
+        let next = sum + adjusted;
+        correction = (next - sum) - adjusted;
+        sum = next;
+    }
+    sum
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Problem {
@@ -42,7 +54,7 @@ impl Problem {
         {
             return Err("capacity exceeded");
         }
-        if (x.iter().sum::<f64>() - f64::from(self.demand)).abs()
+        if (compensated_sum(x.iter().copied()) - f64::from(self.demand)).abs()
             > EPS.max(f64::from(self.demand) * 1e-14)
         {
             return Err("demand mismatch");
@@ -65,11 +77,17 @@ impl Problem {
             }
         }
         while remaining > 0.0 && !free.is_empty() {
-            let inverse_sum: f64 = free.iter().map(|&i| 1.0 / f64::from(self.weights[i])).sum();
+            let inverse_sum =
+                compensated_sum(free.iter().map(|&i| 1.0 / f64::from(self.weights[i])));
             let level = remaining / inverse_sum;
             let before = free.len();
+            // Equal weights have an exact symmetric share without reciprocal rounding.
+            let equal_share = free
+                .iter()
+                .all(|&i| self.weights[i] == self.weights[free[0]])
+                .then(|| remaining / before as f64);
             free.retain(|&i| {
-                let share = level / f64::from(self.weights[i]);
+                let share = equal_share.unwrap_or_else(|| level / f64::from(self.weights[i]));
                 let cap = f64::from(self.caps[i]);
                 x[i] = share.min(cap);
                 if share >= cap {
@@ -88,11 +106,12 @@ impl Problem {
     }
 
     fn cost(&self, x: &[f64]) -> f64 {
-        self.weights
-            .iter()
-            .zip(x)
-            .map(|(&w, &v)| f64::from(w) * v * v)
-            .sum()
+        compensated_sum(
+            self.weights
+                .iter()
+                .zip(x)
+                .map(|(&w, &v)| f64::from(w) * v * v),
+        )
     }
 
     pub fn evaluate(&self, x: &[f64]) -> Result<Score, &'static str> {

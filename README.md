@@ -39,3 +39,8 @@ file and a JSON array of finite numbers. It validates dimensions, capacity,
 nonnegativity and demand before scoring. Caps are strict. Demand tolerance
 is max(1e-9, demand × 1e-14). Optimality requires cost within
 1e-9 × max(1, minimum cost) of the recomputed minimum.
+
+The CLI checks each original decimal token against zero and its cap before
+converting it to floating point. Demand and cost calculations use floating
+point. Generated files use exclusive creation in a fresh directory. An
+interrupted run can leave partial files and needs a different destination.
