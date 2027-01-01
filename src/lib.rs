@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+pub mod replan;
+
 pub const VERSION: &str = "allocation-v1";
-const EPS: f64 = 1e-9;
+pub(crate) const EPS: f64 = 1e-9;
 
 fn compensated_sum(values: impl IntoIterator<Item = f64>) -> f64 {
     let mut sum = 0.0;
@@ -15,7 +17,7 @@ fn compensated_sum(values: impl IntoIterator<Item = f64>) -> f64 {
     sum
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Problem {
     pub demand: u32,
@@ -30,7 +32,7 @@ pub struct Score {
 }
 
 impl Problem {
-    fn validate(&self) -> Result<(), &'static str> {
+    pub(crate) fn validate(&self) -> Result<(), &'static str> {
         if self.weights.is_empty() || self.weights.len() != self.caps.len() {
             return Err("invalid problem dimensions");
         }
@@ -85,7 +87,7 @@ impl Problem {
             let equal_share = free
                 .iter()
                 .all(|&i| self.weights[i] == self.weights[free[0]])
-                .then(|| remaining / before as f64);
+                .then_some(remaining / before as f64);
             free.retain(|&i| {
                 let share = equal_share.unwrap_or_else(|| level / f64::from(self.weights[i]));
                 let cap = f64::from(self.caps[i]);
@@ -114,6 +116,16 @@ impl Problem {
         )
     }
 
+    pub fn minimum_cost(&self) -> Result<f64, &'static str> {
+        let allocation = self.solve()?;
+        Ok(self.cost(&allocation))
+    }
+
+    pub fn cost_of(&self, x: &[f64]) -> Result<f64, &'static str> {
+        self.feasible(x)?;
+        Ok(self.cost(x))
+    }
+
     pub fn evaluate(&self, x: &[f64]) -> Result<Score, &'static str> {
         self.feasible(x)?;
         let cost = self.cost(x);
@@ -122,5 +134,54 @@ impl Problem {
             cost,
             optimal: (cost - best).abs() <= EPS * best.max(1.0),
         })
+    }
+}
+
+// Compare an original JSON decimal token to an integer cap before f64 rounding.
+pub fn decimal_within_cap(token: &str, cap: u32) -> bool {
+    let (negative, unsigned) = match token.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, token),
+    };
+    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => {
+            let exp = exponent.parse::<i64>().unwrap_or_else(|_| {
+                if exponent.starts_with('-') {
+                    i64::MIN
+                } else {
+                    i64::MAX
+                }
+            });
+            (mantissa, exp)
+        }
+        None => (unsigned, 0),
+    };
+    let (integer, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{integer}{fraction}");
+    let significant = digits.trim_start_matches('0');
+    if significant.is_empty() {
+        return true;
+    }
+    if negative || cap == 0 {
+        return false;
+    }
+    let magnitude = (significant.len() as i64)
+        .saturating_sub(fraction.len() as i64)
+        .saturating_add(exponent);
+    let cap_text = cap.to_string();
+    match magnitude.cmp(&(cap_text.len() as i64)) {
+        std::cmp::Ordering::Less => true,
+        std::cmp::Ordering::Greater => false,
+        std::cmp::Ordering::Equal => {
+            for (index, cap_digit) in cap_text.bytes().enumerate() {
+                let digit = significant.as_bytes().get(index).copied().unwrap_or(b'0');
+                if digit != cap_digit {
+                    return digit < cap_digit;
+                }
+            }
+            significant.as_bytes()[cap_text.len().min(significant.len())..]
+                .iter()
+                .all(|&d| d == b'0')
+        }
     }
 }

@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{env, error::Error, fs, io::Write, path::Path};
-use synth_planning::{Problem, VERSION};
+use synth_planning::replan::{Day, Event, Initial, REPLAN_VERSION, Request, evaluate_candidate};
+use synth_planning::{Problem, VERSION, decimal_within_cap};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,55 +77,6 @@ fn generate(dir: &Path, seed: u64) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-// Compare the original JSON decimal to an integer cap before f64 rounding.
-fn decimal_within_cap(token: &str, cap: u32) -> bool {
-    let (negative, unsigned) = match token.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, token),
-    };
-    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
-        Some((mantissa, exponent)) => {
-            let exp = exponent.parse::<i64>().unwrap_or_else(|_| {
-                if exponent.starts_with('-') {
-                    i64::MIN
-                } else {
-                    i64::MAX
-                }
-            });
-            (mantissa, exp)
-        }
-        None => (unsigned, 0),
-    };
-    let (integer, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-    let digits = format!("{integer}{fraction}");
-    let significant = digits.trim_start_matches('0');
-    if significant.is_empty() {
-        return true;
-    }
-    if negative || cap == 0 {
-        return false;
-    }
-    let magnitude = (significant.len() as i64)
-        .saturating_sub(fraction.len() as i64)
-        .saturating_add(exponent);
-    let cap_text = cap.to_string();
-    match magnitude.cmp(&(cap_text.len() as i64)) {
-        std::cmp::Ordering::Less => true,
-        std::cmp::Ordering::Greater => false,
-        std::cmp::Ordering::Equal => {
-            for (index, cap_digit) in cap_text.bytes().enumerate() {
-                let digit = significant.as_bytes().get(index).copied().unwrap_or(b'0');
-                if digit != cap_digit {
-                    return digit < cap_digit;
-                }
-            }
-            significant.as_bytes()[cap_text.len().min(significant.len())..]
-                .iter()
-                .all(|&d| d == b'0')
-        }
-    }
-}
-
 fn read_allocation(candidate: &str, problem: &Problem) -> Result<Vec<f64>, Box<dyn Error>> {
     let values: Vec<serde_json::Number> = serde_json::from_str(candidate)?;
     if values.len() != problem.caps.len() {
@@ -145,6 +97,81 @@ fn read_allocation(candidate: &str, problem: &Problem) -> Result<Vec<f64>, Box<d
         .collect()
 }
 
+fn generate_replan(dir: &Path, seed: u64) -> Result<(), Box<dyn Error>> {
+    let mut weights = vec![1, 4];
+    let mut caps = vec![8, 8];
+    if seed % 2 == 1 {
+        weights.reverse();
+        caps.reverse();
+    }
+    let cheap = weights
+        .iter()
+        .position(|&weight| weight == 1)
+        .ok_or("fixture requires a unit-weight resource")?;
+    let event_day = 3;
+    let days: Vec<Day> = (1..=4)
+        .map(|day| Day {
+            day,
+            problem: Problem {
+                demand: 10,
+                weights: weights.clone(),
+                caps: caps.clone(),
+            },
+        })
+        .collect();
+    let initial = Initial {
+        version: REPLAN_VERSION.into(),
+        seed,
+        days,
+    };
+    initial.validate()?;
+    let initial_bytes = serde_json::to_vec(&initial)?;
+    let initial_sha256 = digest(&initial_bytes);
+    let mut locked = Vec::new();
+    for day in &initial.days[..event_day as usize - 1] {
+        locked.push(day.problem.solve()?);
+    }
+    fs::create_dir(dir).map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!(
+                "cannot create fresh output directory {}: {error}",
+                dir.display()
+            ),
+        )
+    })?;
+    for (case, new_cap) in [("feasible", 6), ("impossible", 1)] {
+        let request = Request {
+            version: REPLAN_VERSION.into(),
+            seed,
+            initial_sha256: initial_sha256.clone(),
+            event: Event {
+                day: event_day,
+                resource: cheap,
+                new_cap,
+            },
+            locked: locked.clone(),
+        };
+        request.validate(&initial)?;
+        let answer = request.ground_truth(&initial)?;
+        let case_dir = dir.join(case);
+        fs::create_dir(&case_dir)?;
+        let request_bytes = serde_json::to_vec(&request)?;
+        let answer_bytes = serde_json::to_vec(&answer)?;
+        write_new(&case_dir.join("initial.json"), &initial_bytes)?;
+        write_new(&case_dir.join("request.json"), &request_bytes)?;
+        write_new(&case_dir.join("answer.json"), &answer_bytes)?;
+        let sums = format!(
+            "{}  initial.json\n{}  request.json\n{}  answer.json\n",
+            digest(&initial_bytes),
+            digest(&request_bytes),
+            digest(&answer_bytes)
+        );
+        write_new(&case_dir.join("SHA256SUMS"), sums.as_bytes())?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
@@ -163,13 +190,33 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("{}", serde_json::to_string(&score)?);
             Ok(())
         }
-        _ => Err("usage: synth-planning generate NEW_DIR SEED | check PROBLEM_JSON '[6,4]'".into()),
+        [cmd, dir, seed] if cmd == "generate-replan" => {
+            let seed = seed.to_str().ok_or("seed must be valid UTF-8")?.parse()?;
+            generate_replan(Path::new(dir), seed)
+        }
+        [cmd, initial_path, request_path, candidate_path] if cmd == "check-replan" => {
+            let initial_bytes = fs::read(initial_path)?;
+            let initial: Initial = serde_json::from_slice(&initial_bytes)?;
+            let request: Request = serde_json::from_slice(&fs::read(request_path)?)?;
+            if digest(&initial_bytes) != request.initial_sha256 {
+                return Err("initial digest mismatch".into());
+            }
+            let report = evaluate_candidate(&initial, &request, &fs::read(candidate_path)?)
+                .map_err(std::io::Error::other)?;
+            println!("{}", serde_json::to_string(&report)?);
+            if !report.accepted {
+                return Err("candidate answer not accepted".into());
+            }
+            Ok(())
+        }
+        _ => Err("usage: synth-planning generate NEW_DIR SEED | check PROBLEM_JSON '[6,4]' | generate-replan NEW_DIR SEED | check-replan INITIAL_JSON REQUEST_JSON CANDIDATE_JSON".into()),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{decimal_within_cap, write_new};
+    use super::write_new;
+    use synth_planning::decimal_within_cap;
 
     #[test]
     fn exclusive_writer_preserves_existing_file() {
