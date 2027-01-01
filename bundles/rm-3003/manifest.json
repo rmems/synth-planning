@@ -1,0 +1,75 @@
+{
+  "bundle_version": "rm-3003.v1",
+  "generator_version": "0.1.0",
+  "generator_revision": "synth-planning 0.1.0 (rev 2)",
+  "command": "cargo run --release -- benchmark --seed 3003 --families 12 --variants 4 --out bundles/rm-3003",
+  "offline_command": "cargo run --release -- replay --bundle bundles/rm-3003",
+  "seed": 3003,
+  "families": {
+    "total": 12,
+    "public": 6,
+    "private": 6
+  },
+  "cases": {
+    "total": 35,
+    "public": 19,
+    "private": 16,
+    "variants_per_family": 4,
+    "skipped_variants": 13
+  },
+  "family_seeds": {
+    "fam-01": 17286904179994534650,
+    "fam-02": 2444667196901308696,
+    "fam-03": 14594512032599214338,
+    "fam-04": 2758630851918113517,
+    "fam-05": 11288430614458657835,
+    "fam-06": 15484958323417542099,
+    "fam-07": 6239740317361577647,
+    "fam-08": 15037505064631557041,
+    "fam-09": 16600346274968362947,
+    "fam-10": 15603290396608088691,
+    "fam-11": 15411499788035385247,
+    "fam-12": 6586808886903663680
+  },
+  "variant_report": {
+    "capacity_adjustments_applied": 22,
+    "capacity_adjustments_skipped": 2,
+    "feasible_targets_generated": 17,
+    "infeasible_targets_generated": 18,
+    "targets_skipped": 13
+  },
+  "input_hashes": {
+    "public/tasks.jsonl": "da828f074086341e975fca16604f24b3443576b4da002f9f06d6c99f20537b21",
+    "private/tasks.jsonl": "5e95de92c00badf13f958c6a87d59fbb200814ff0cf284c0f3c1ba01eb13dff8",
+    "private/solutions.jsonl": "49bc41e4c4b72dedcdeaf8b56dfb2698a55ff682ccfbdc2dcdee11c0c27f2634",
+    "metrics.json": "7faef5460400522a52cd30ff9dae3d459180108d4d4dd1c15c563a213b95da7a"
+  },
+  "overlap_audit": {
+    "families": 12,
+    "instances": 35,
+    "family_overlaps": 0,
+    "instance_overlaps": 0,
+    "cross_split_family_overlaps": 0,
+    "cross_split_instance_overlaps": 0
+  },
+  "eligibility": {
+    "release": {
+      "rule": "public split cases only; solution data stays out of public inputs",
+      "eligible_cases": 19
+    },
+    "training": {
+      "rule": "public split cases only; held-out private families are excluded",
+      "eligible_cases": 19
+    }
+  },
+  "limitations": [
+    "Synthetic constraints only: resources are independent, suffix costs are separable quadratic weights, and the only disruption is a single-resource capacity loss at a dated period.",
+    "Locked prefixes come from a deterministic marginal-cost nominal plan split across the horizon (remainder in earlier periods); other initial plan styles are out of scope.",
+    "Exact optimality relies on integrality and separable convex quadratic cost (marginal-cost greedy); non-convex costs, precedence constraints, or multi-resource disruptions are out of scope.",
+    "Constraint family kinds are disjoint across splits (public kinds: balanced, tight, skewed_cheap; held-out private kinds: exact_caps, weight_ties, wide_caps), so held-out metrics measure transfer to unseen constraint kinds with the same low-level generator mechanics.",
+    "Only three deterministic policies are compared (greedy, repair, exact); no stochastic or learned policy is included, so cost gaps describe heuristic behavior, not state-of-the-art performance.",
+    "Cost is scored on the post-event suffix only; locked-prefix cost is excluded consistently across policies and ground truth.",
+    "Impossibility is defined as total remaining capacity below remaining demand; precision is undefined (null) when a policy makes no impossibility claims.",
+    "Ground-truth optimality is cross-checked by an independent dynamic-programming oracle bounded to demand <= 100,000 units; larger demands fall back to the marginal-cost solver."
+  ]
+}
