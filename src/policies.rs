@@ -76,30 +76,32 @@ pub fn allocate_by_marginal(
         return None;
     }
 
-    let marginal = |i: usize, next_unit: u64| -> u64 {
-        // (next_unit)^2 - (next_unit - 1)^2 == 2*next_unit - 1
-        weights[i].saturating_mul(2u64.saturating_mul(next_unit).saturating_sub(1))
+    // (next_unit)^2 - (next_unit - 1)^2 == 2*next_unit - 1, computed with
+    // checked arithmetic so overflow is rejected instead of saturating to an
+    // incorrect ordering between resources.
+    let marginal = |i: usize, next_unit: u64| -> Option<u64> {
+        let increment = next_unit.checked_mul(2)?.checked_sub(1)?;
+        weights[i].checked_mul(increment)
     };
 
     let mut heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
     for i in 0..n {
         if alloc[i] < caps[i] {
-            heap.push(Reverse((marginal(i, alloc[i] + 1), i)));
+            heap.push(Reverse((marginal(i, alloc[i] + 1)?, i)));
         }
     }
 
     let mut added = 0u64;
     while added < need {
         let Reverse((cost, i)) = heap.pop()?;
-        let expected = marginal(i, alloc[i] + 1);
-        // Guard against saturating arithmetic in extreme inputs.
+        let expected = marginal(i, alloc[i] + 1)?;
         if cost != expected {
             return None;
         }
         alloc[i] += 1;
         added += 1;
         if alloc[i] < caps[i] {
-            heap.push(Reverse((marginal(i, alloc[i] + 1), i)));
+            heap.push(Reverse((marginal(i, alloc[i] + 1)?, i)));
         }
     }
     Some(alloc)
@@ -321,19 +323,15 @@ pub fn verify_allocation(input: &ReplanInput, alloc: &[u64]) -> Verification {
             errors,
         };
     }
-    match allocation_cost(&input.weights, alloc) {
-        Some(cost) => Verification {
-            valid: true,
-            cost: Some(cost),
-            errors,
-        },
-        None => {
-            errors.push("cost computation overflowed".to_string());
-            Verification {
-                valid: false,
-                cost: None,
-                errors,
-            }
-        }
+    // Feasibility is separate from score overflow: an allocation that meets the
+    // constraints stays valid even when its u64 cost cannot be represented.
+    let cost = allocation_cost(&input.weights, alloc);
+    if cost.is_none() {
+        errors.push("cost computation overflowed u64".to_string());
+    }
+    Verification {
+        valid: true,
+        cost,
+        errors,
     }
 }

@@ -82,6 +82,10 @@ fn json_round_trip_and_escapes() {
         let parsed = json::parse(&text).expect("valid JSON");
         assert_eq!(parsed, value);
     }
+    // Strict JSON grammar: leading zeros, trailing dots, and raw control chars are rejected.
+    for invalid in ["01", "-01", "1.", ".5", "1e", "\"line\nbreak\""] {
+        assert!(json::parse(invalid).is_err(), "should reject '{}'", invalid);
+    }
     // Large u64 values round-trip losslessly, and integral floats keep their variant.
     let big = Json::u64(u64::MAX);
     assert_eq!(big.to_compact(), "18446744073709551615");
@@ -277,10 +281,20 @@ fn generator_is_deterministic_and_split_is_by_family() {
     let cfg = BenchConfig::default();
     let families_a = generate_families(&cfg);
     let families_b = generate_families(&cfg);
-    let (cases_a, skipped_a) = generate_cases(&cfg, &families_a);
-    let (cases_b, skipped_b) = generate_cases(&cfg, &families_b);
+    let (cases_a, skipped_a, report_a) = generate_cases(&cfg, &families_a);
+    let (cases_b, skipped_b, report_b) = generate_cases(&cfg, &families_b);
     assert_eq!(families_a.len(), 12);
     assert_eq!(skipped_a, skipped_b);
+    assert_eq!(report_a, report_b);
+    // Every emitted variant realizes its target: even variants feasible, odd infeasible.
+    assert_eq!(
+        report_a.feasible_targets_generated,
+        cases_a.iter().filter(|c| c.task.variant % 2 == 0).count()
+    );
+    assert_eq!(
+        report_a.infeasible_targets_generated,
+        cases_a.iter().filter(|c| c.task.variant % 2 == 1).count()
+    );
     assert_eq!(cases_a.len(), cases_b.len());
     for (a, b) in cases_a.iter().zip(cases_b.iter()) {
         assert_eq!(a.task, b.task);
@@ -351,13 +365,29 @@ fn generated_cases_include_feasible_and_infeasible_pairs_and_all_policy_outcomes
         let _ = fs::remove_dir_all(&dir);
         run
     };
-    assert_eq!(run.records.len(), 48);
+    assert_eq!(run.records.len(), run.manifest.cases_total);
+    assert!(
+        run.records.len() >= 24,
+        "expected a substantial benchmark, got {}",
+        run.records.len()
+    );
     let feasible = run.records.iter().filter(|r| r.truth.feasible).count();
     let infeasible = run.records.len() - feasible;
     assert!(
         feasible > 0 && infeasible > 0,
         "need both feasible and infeasible cases"
     );
+
+    // Variant parity is enforced: even variants target and realize a feasible
+    // post-event suffix, odd variants realize an infeasible one.
+    for record in &run.records {
+        assert_eq!(
+            record.truth.feasible,
+            record.task.variant % 2 == 0,
+            "case {} broke target parity",
+            record.task.case_id
+        );
+    }
 
     // At least one family has paired variants sharing the same initial
     // observation (weights, initial caps, demand, horizon) with one feasible
@@ -476,8 +506,12 @@ fn bundle_writing_public_leakage_and_offline_replay() {
         .map(|line| task_from_json(&json::parse(line).unwrap()).unwrap().case_id)
         .collect();
     assert!(public_ids.is_disjoint(&private_ids));
-    assert_eq!(public_ids.len(), 24);
-    assert_eq!(private_ids.len(), 24);
+    let public_count = run.records.iter().filter(|r| r.split.is_public()).count();
+    let private_count = run.records.len() - public_count;
+    assert_eq!(public_ids.len(), public_count);
+    assert_eq!(private_ids.len(), private_count);
+    assert_eq!(run.manifest.cases_public, public_count);
+    assert_eq!(run.manifest.cases_private, private_count);
 
     // Solutions round-trip through JSON.
     let solutions_text = fs::read_to_string(dir.join("private/solutions.jsonl")).unwrap();
@@ -507,8 +541,8 @@ fn bundle_writing_public_leakage_and_offline_replay() {
             assert!(!record.training_eligible);
         }
     }
-    assert_eq!(run.manifest.release_eligible_cases, 24);
-    assert_eq!(run.manifest.training_eligible_cases, 24);
+    assert_eq!(run.manifest.release_eligible_cases, public_count);
+    assert_eq!(run.manifest.training_eligible_cases, public_count);
 
     // Metrics JSON equals recomputed metrics from stored records.
     let stored_metrics =
@@ -518,8 +552,8 @@ fn bundle_writing_public_leakage_and_offline_replay() {
     // Offline replay passes on the fresh bundle.
     let report = replay_bundle(&dir).expect("replay");
     assert!(report.ok(), "replay mismatches: {:?}", report.mismatches);
-    assert_eq!(report.cases_checked, 48);
-    assert_eq!(report.policies_checked, 48 * 3);
+    assert_eq!(report.cases_checked, run.records.len());
+    assert_eq!(report.policies_checked, run.records.len() * 3);
 
     // Tampering with a public task breaks the input hash and is reported.
     let mut tampered = public_text.clone();
@@ -647,7 +681,7 @@ fn bundle_generation_is_byte_reproducible() {
 fn locked_prefix_invariants_reject_rewrites() {
     let cfg = BenchConfig::default();
     let families = generate_families(&cfg);
-    let (cases, _) = generate_cases(&cfg, &families);
+    let (cases, _, _) = generate_cases(&cfg, &families);
     let case = cases
         .iter()
         .find(|c| c.task.locked_prefix.iter().any(|x| *x > 0))
@@ -665,45 +699,44 @@ fn locked_prefix_invariants_reject_rewrites() {
         errors
     );
 
-    // An answer that rewrites completed allocations (suffix exceeds remaining
-    // capacity) is rejected by verification.
+    // An answer that keeps the remaining demand total but pushes a resource past
+    // its remaining capacity (rewriting locked completed allocations) is rejected.
     let input = case.task.input();
-    let mut rewritten = input.planned_suffix.clone();
-    if let Some(i) = rewritten.iter().position(|x| *x > 0) {
-        let recipient = (0..rewritten.len())
-            .find(|&j| j != i && input.remaining_caps[j] > input.planned_suffix[j])
-            .unwrap_or(0);
-        if recipient != i {
-            rewritten[recipient] += 1;
-            rewritten[i] = rewritten[i].saturating_sub(1);
-            // If that still fits caps, force the locked resource over its remaining capacity.
-            let over = input.remaining_caps[i] + 1;
-            let mut bad = vec![0u64; input.remaining_caps.len()];
-            bad[i] = over;
-            let total_rest: u64 = input
-                .remaining_caps
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| *j != i)
-                .map(|(_, c)| *c)
-                .sum();
-            if total_rest >= input.remaining_demand.saturating_sub(over) {
-                let mut left = input.remaining_demand.saturating_sub(over).min(total_rest);
-                for (j, cap) in input.remaining_caps.iter().enumerate() {
-                    if j != i && left > 0 {
-                        let give = left.min(*cap);
-                        bad[j] = give;
-                        left -= give;
-                    }
-                }
-                let verification = verify_allocation(&input, &bad);
-                assert!(!verification.valid);
-                assert!(verification
-                    .errors
-                    .iter()
-                    .any(|e| e.contains("exceeds remaining capacity")));
+    let n = input.remaining_caps.len();
+    let over_cap_idx = (0..n).find(|&i| input.remaining_caps[i] < input.remaining_demand);
+    if let Some(i) = over_cap_idx {
+        let over = input.remaining_caps[i] + 1;
+        let mut bad = vec![0u64; n];
+        bad[i] = over;
+        let mut left = input.remaining_demand - over;
+        for (j, cap) in input.remaining_caps.iter().enumerate() {
+            if j != i && left > 0 {
+                let give = left.min(*cap);
+                bad[j] = give;
+                left -= give;
             }
         }
+        assert_eq!(
+            left, 0,
+            "test could not construct a demand-preserving over-cap suffix"
+        );
+        let verification = verify_allocation(&input, &bad);
+        assert!(!verification.valid);
+        assert!(verification
+            .errors
+            .iter()
+            .any(|e| e.contains("exceeds remaining capacity") && e.contains("locked prefix")));
+    } else {
+        // Single-resource case: exceeding its remaining capacity is the only way
+        // to rewrite a locked allocation, and the suffix total cannot keep demand.
+        let mut bad = vec![0u64; n];
+        bad[0] = input.remaining_caps[0] + 1;
+        let verification = verify_allocation(&input, &bad);
+        assert!(!verification.valid);
+        assert!(verification
+            .errors
+            .iter()
+            .any(|e| e.contains("exceeds remaining capacity")));
     }
 
     // Verifier also rejects a suffix whose sum is wrong.

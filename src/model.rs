@@ -130,10 +130,11 @@ impl ReplanTask {
             ));
         }
 
-        // Nominal plan dimensions, totals, and per-resource caps.
-        let mut period_totals = vec![0u64; self.nominal_plan.len()];
-        let mut resource_totals = vec![0u64; n];
-        let mut prefix_sums = vec![0u64; n];
+        // Nominal plan dimensions, totals, and per-resource caps. Accumulate in
+        // u128 so malformed plans with huge values cannot wrap or panic.
+        let mut period_totals = vec![0u128; self.nominal_plan.len()];
+        let mut resource_totals = vec![0u128; n];
+        let mut prefix_sums = vec![0u128; n];
         for (p, row) in self.nominal_plan.iter().enumerate() {
             if row.len() != n {
                 errors.push(format!(
@@ -145,17 +146,15 @@ impl ReplanTask {
                 continue;
             }
             for (i, value) in row.iter().enumerate() {
-                period_totals[p] = period_totals[p].saturating_add(*value);
-                resource_totals[i] = resource_totals[i].saturating_add(*value);
+                period_totals[p] += *value as u128;
+                resource_totals[i] += *value as u128;
                 if p + 1 < self.event_period as usize {
-                    prefix_sums[i] = prefix_sums[i].saturating_add(*value);
+                    prefix_sums[i] += *value as u128;
                 }
             }
         }
-        let plan_total: u64 = period_totals
-            .iter()
-            .fold(0u64, |acc, total| acc.saturating_add(*total));
-        if plan_total != self.demand {
+        let plan_total: u128 = period_totals.iter().sum();
+        if plan_total != self.demand as u128 {
             errors.push(format!(
                 "nominal_plan total {} does not match demand {}",
                 plan_total, self.demand
@@ -163,7 +162,7 @@ impl ReplanTask {
         }
         for (i, total) in resource_totals.iter().enumerate() {
             if let Some(cap) = self.initial_caps.get(i) {
-                if *total > *cap {
+                if *total > *cap as u128 {
                     errors.push(format!(
                         "nominal_plan uses {} units on resource {} but initial capacity is {}",
                         total, i, cap
@@ -173,7 +172,7 @@ impl ReplanTask {
         }
         if n > 0 && self.locked_prefix.len() == n {
             for i in 0..n {
-                if self.locked_prefix[i] != prefix_sums[i] {
+                if self.locked_prefix[i] as u128 != prefix_sums[i] {
                     errors.push(format!(
                         "locked_prefix[{}]={} does not match completed nominal_plan sum {}",
                         i, self.locked_prefix[i], prefix_sums[i]
@@ -181,11 +180,13 @@ impl ReplanTask {
                 }
             }
         }
-        let locked_total: u64 = self
-            .locked_prefix
-            .iter()
-            .fold(0u64, |acc, value| acc.saturating_add(*value));
-        if self.demand.saturating_sub(locked_total) != self.remaining_demand {
+        let locked_total: u128 = self.locked_prefix.iter().map(|v| *v as u128).sum();
+        if locked_total > self.demand as u128 {
+            errors.push(format!(
+                "locked prefix total {} exceeds demand {}",
+                locked_total, self.demand
+            ));
+        } else if self.demand as u128 - locked_total != self.remaining_demand as u128 {
             errors.push(format!(
                 "remaining_demand {} does not equal demand {} minus locked {}",
                 self.remaining_demand, self.demand, locked_total

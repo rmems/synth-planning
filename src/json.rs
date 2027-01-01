@@ -424,6 +424,12 @@ impl<'a> Parser<'a> {
                     }
                 }
                 b => {
+                    if b < 0x20 {
+                        return Err(format!(
+                            "unescaped control character at byte {}",
+                            self.pos - 1
+                        ));
+                    }
                     if b < 0x80 {
                         out.push(b as char);
                     } else {
@@ -460,19 +466,40 @@ impl<'a> Parser<'a> {
         if self.peek() == Some(b'-') {
             self.pos += 1;
         }
-        while matches!(self.peek(), Some(b'0'..=b'9')) {
-            self.pos += 1;
+        match self.peek() {
+            Some(b'0') => {
+                self.pos += 1;
+                if matches!(self.peek(), Some(b'0'..=b'9')) {
+                    return Err(format!("leading zero in number at byte {}", self.pos));
+                }
+            }
+            Some(b'1'..=b'9') => {
+                self.pos += 1;
+                while matches!(self.peek(), Some(b'0'..=b'9')) {
+                    self.pos += 1;
+                }
+            }
+            _ => return Err(format!("invalid number at byte {}", self.pos)),
         }
+        let mut is_float = false;
         if self.peek() == Some(b'.') {
+            is_float = true;
             self.pos += 1;
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err(format!("invalid number fraction at byte {}", self.pos));
+            }
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
             }
         }
         if matches!(self.peek(), Some(b'e') | Some(b'E')) {
+            is_float = true;
             self.pos += 1;
             if matches!(self.peek(), Some(b'+') | Some(b'-')) {
                 self.pos += 1;
+            }
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err(format!("invalid number exponent at byte {}", self.pos));
             }
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
@@ -480,7 +507,6 @@ impl<'a> Parser<'a> {
         }
         let text = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| "invalid number".to_string())?;
-        let is_float = text.contains('.') || text.contains('e') || text.contains('E');
         if !is_float && !text.starts_with('-') {
             if let Ok(value) = text.parse::<u64>() {
                 return Ok(Json::UInt(value));

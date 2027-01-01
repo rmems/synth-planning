@@ -20,6 +20,8 @@ impl Rng {
     }
 
     /// Uniform integer in `lo..=hi_inclusive`. Panics if the range is empty.
+    /// Uses rejection sampling so every value in the range is equally likely,
+    /// including when the range spans the full u64 domain.
     pub fn range(&mut self, lo: u64, hi_inclusive: u64) -> u64 {
         assert!(
             lo <= hi_inclusive,
@@ -27,8 +29,17 @@ impl Rng {
             lo,
             hi_inclusive
         );
-        let span = hi_inclusive - lo + 1;
-        lo + self.next_u64() % span
+        let span = hi_inclusive.wrapping_sub(lo).wrapping_add(1);
+        if span == 0 {
+            return self.next_u64();
+        }
+        let threshold = span.wrapping_neg() % span;
+        loop {
+            let value = self.next_u64();
+            if value >= threshold {
+                return lo + value % span;
+            }
+        }
     }
 }
 

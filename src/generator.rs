@@ -316,6 +316,20 @@ struct EventChoice {
     loss: u64,
 }
 
+/// Counts of variant construction outcomes reported in the bundle manifest.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct VariantReport {
+    pub capacity_adjustments_applied: usize,
+    pub capacity_adjustments_skipped: usize,
+    pub feasible_targets_generated: usize,
+    pub infeasible_targets_generated: usize,
+    pub targets_skipped: usize,
+}
+
+/// Pick a deterministic capacity-loss event whose post-event feasibility matches
+/// the target. Returns `None` when no candidate can realize the target (for
+/// example zero-slack `exact_caps` families where any real capacity loss makes
+/// the remaining demand infeasible); callers skip such variants and report it.
 fn choose_event(
     caps: &[u64],
     locked: &[u64],
@@ -324,7 +338,7 @@ fn choose_event(
     target_feasible: bool,
     family_index: usize,
     variant: usize,
-) -> EventChoice {
+) -> Option<EventChoice> {
     let n = caps.len();
     let rotate = (family_index + variant) % n;
     let mut order: Vec<usize> = (0..n).collect();
@@ -336,12 +350,6 @@ fn choose_event(
         (zero_suffix, rotated)
     });
 
-    // When no candidate can realize the target (for example zero-slack
-    // exact_caps families where any real capacity loss makes the remaining
-    // demand infeasible), return the candidate closest to the target: maximum
-    // remaining capacity for a feasible target, minimum for an infeasible one.
-    let mut best: Option<(u64, EventChoice)> = None;
-    let mut first_candidate: Option<EventChoice> = None;
     for &r in &order {
         for loss in candidate_losses(caps[r], locked[r]) {
             let remaining = remaining_caps_after(caps, locked, r, loss);
@@ -349,46 +357,27 @@ fn choose_event(
                 .iter()
                 .fold(0u64, |acc, cap| acc.saturating_add(*cap));
             let feasible = total >= remaining_demand;
-            let choice = EventChoice { resource: r, loss };
-            if first_candidate.is_none() {
-                first_candidate = Some(choice);
-            }
-            let closer = match best {
-                None => true,
-                Some((best_total, _)) => {
-                    if target_feasible {
-                        total > best_total
-                    } else {
-                        total < best_total
-                    }
-                }
-            };
-            if closer {
-                best = Some((total, choice));
-            }
             if feasible == target_feasible {
-                return choice;
+                return Some(EventChoice { resource: r, loss });
             }
         }
     }
-    best.map(|(_, choice)| choice)
-        .or(first_candidate)
-        .unwrap_or(EventChoice {
-            resource: 0,
-            loss: 1,
-        })
+    None
 }
 
-/// Generate all variants for all families. Variants change one capacity by
-/// +-1 and the interruption timing (early, mid, late), and pair a target
-/// feasible/infeasible outcome after the capacity loss. Variants whose instance
-/// signature overlaps an existing case are skipped and reported.
+/// Generate all variants for all families. Even variants target a feasible
+/// post-event suffix and odd variants target an infeasible one; variants whose
+/// target cannot be realized, or whose instance signature overlaps an existing
+/// case, are skipped and reported. Capacity and timing perturbations follow a
+/// fixed four-variant matrix (capacity +1, -1 when still feasible, or none;
+/// interruption timing cycling over early, mid, late periods).
 pub fn generate_cases(
     cfg: &BenchConfig,
     families: &[BaseFamily],
-) -> (Vec<GeneratedCase>, Vec<String>) {
+) -> (Vec<GeneratedCase>, Vec<String>, VariantReport) {
     let mut cases: Vec<GeneratedCase> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
+    let mut report = VariantReport::default();
     let mut seen_instances: HashSet<String> = HashSet::new();
 
     for family in families {
@@ -409,8 +398,13 @@ pub fn generate_cases(
                 let mut candidate_caps = caps.clone();
                 candidate_caps[cv] = adjusted;
                 let total: u64 = candidate_caps.iter().sum();
-                if total >= family.demand {
+                // A -1 adjustment is skipped when it would make the base demand
+                // infeasible (for example zero-slack exact_caps families).
+                if total >= family.demand && adjusted != caps[cv] {
                     caps = candidate_caps;
+                    report.capacity_adjustments_applied += 1;
+                } else {
+                    report.capacity_adjustments_skipped += 1;
                 }
             }
 
@@ -463,7 +457,7 @@ pub fn generate_cases(
             let remaining_demand: u64 = demand - locked_prefix.iter().sum::<u64>();
 
             let target_feasible = v % 2 == 0;
-            let choice = choose_event(
+            let choice = match choose_event(
                 &caps,
                 &locked_prefix,
                 &planned_suffix,
@@ -471,7 +465,26 @@ pub fn generate_cases(
                 target_feasible,
                 family.family_index,
                 v,
-            );
+            ) {
+                Some(choice) => choice,
+                None => {
+                    report.targets_skipped += 1;
+                    skipped.push(format!(
+                        "{case_id}: no event candidate realizes target {}",
+                        if target_feasible {
+                            "feasible"
+                        } else {
+                            "infeasible"
+                        }
+                    ));
+                    continue;
+                }
+            };
+            if target_feasible {
+                report.feasible_targets_generated += 1;
+            } else {
+                report.infeasible_targets_generated += 1;
+            }
             let remaining_caps =
                 remaining_caps_after(&caps, &locked_prefix, choice.resource, choice.loss);
 
@@ -522,7 +535,7 @@ pub fn generate_cases(
             });
         }
     }
-    (cases, skipped)
+    (cases, skipped, report)
 }
 
 /// Canonical signature of an underlying family. Built from fields that are

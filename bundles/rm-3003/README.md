@@ -18,7 +18,7 @@ Regenerate the bundle from the seed:
 cargo run --release -- benchmark --seed 3003 --families 12 --variants 4 --out bundles/rm-3003
 ```
 
-Replay offline from the committed files (checks hashes, invariants, overlap audit, solutions, and metrics):
+Replay offline from the committed files (regenerates families/cases from the recorded seed, then checks hashes, invariants, overlap audit, solutions, and metrics):
 
 ```sh
 cargo run --release -- replay --bundle bundles/rm-3003

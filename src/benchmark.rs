@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::generator::{
     audit_cases, audit_signatures, family_signature, generate_cases, generate_families,
     task_instance_signature, BaseFamily, BenchConfig, FamilyKind, OverlapAudit, Split,
-    GENERATOR_REVISION, GENERATOR_VERSION,
+    VariantReport, GENERATOR_REVISION, GENERATOR_VERSION,
 };
 use crate::json::{self, Json};
 use crate::model::{ReplanInput, ReplanTask};
@@ -106,32 +106,18 @@ pub fn ground_truth(input: &ReplanInput) -> Truth {
             optimal_cost: None,
         };
     }
-    if let Some(cost) = min_cost_oracle(
+    let cost = min_cost_oracle(
         &input.weights,
         &input.remaining_caps,
         input.remaining_demand,
-    ) {
-        return Truth {
-            feasible: true,
-            optimal_cost: Some(cost),
-        };
-    }
-    match exact_policy(input) {
-        PolicyOutput::Allocation(alloc) => {
-            let verification = verify_allocation(input, &alloc);
-            Truth {
-                feasible: verification.valid,
-                optimal_cost: if verification.valid {
-                    verification.cost
-                } else {
-                    None
-                },
-            }
-        }
-        PolicyOutput::Impossible { .. } => Truth {
-            feasible: false,
-            optimal_cost: None,
-        },
+    )
+    .or_else(|| match exact_policy(input) {
+        PolicyOutput::Allocation(alloc) => verify_allocation(input, &alloc).cost,
+        PolicyOutput::Impossible { .. } => None,
+    });
+    Truth {
+        feasible: true,
+        optimal_cost: cost,
     }
 }
 
@@ -156,9 +142,9 @@ fn score_policy(
         PolicyOutput::Allocation(alloc) => {
             let verification = verify_allocation(input, alloc);
             if verification.valid {
-                let cost = verification.cost.unwrap_or(0);
-                let (gap_abs, gap_rel) = match truth.optimal_cost {
-                    Some(opt) => {
+                let cost = verification.cost;
+                let (gap_abs, gap_rel) = match (cost, truth.optimal_cost) {
+                    (Some(cost), Some(opt)) => {
                         let gap = cost.saturating_sub(opt);
                         let rel = if opt > 0 {
                             gap as f64 / opt as f64
@@ -167,9 +153,9 @@ fn score_policy(
                         };
                         (Some(gap), Some(rel))
                     }
-                    None => (None, None),
+                    _ => (None, None),
                 };
-                let classification = if truth.feasible && truth.optimal_cost.is_some() {
+                let classification = if truth.feasible {
                     "valid_feasible"
                 } else {
                     "invalid_allocation"
@@ -180,7 +166,7 @@ fn score_policy(
                     allocation: Some(alloc.clone()),
                     justification: None,
                     verified: true,
-                    cost: Some(cost),
+                    cost,
                     gap_abs,
                     gap_rel,
                     classification: classification.to_string(),
@@ -546,6 +532,11 @@ fn get_usize(obj: &Json, key: &str) -> Result<usize, String> {
     get_u64(obj, key).map(|v| v as usize)
 }
 
+fn get_u32(obj: &Json, key: &str) -> Result<u32, String> {
+    let value = get_u64(obj, key)?;
+    u32::try_from(value).map_err(|_| format!("integer field '{}' value {} exceeds u32", key, value))
+}
+
 fn get_str<'a>(obj: &'a Json, key: &str) -> Result<&'a str, String> {
     obj.get(key)
         .and_then(|v| v.as_str())
@@ -641,9 +632,9 @@ pub fn task_from_json(value: &Json) -> Result<ReplanTask, String> {
         case_id: get_str(value, "case_id")?.to_string(),
         family_id: get_str(value, "family_id")?.to_string(),
         family_kind: get_str(value, "family_kind")?.to_string(),
-        variant: get_u64(value, "variant")? as u32,
-        horizon: get_u64(value, "horizon")? as u32,
-        event_period: get_u64(value, "event_period")? as u32,
+        variant: get_u32(value, "variant")?,
+        horizon: get_u32(value, "horizon")?,
+        event_period: get_u32(value, "event_period")?,
         event_resource: get_usize(value, "event_resource")?,
         event_loss: get_u64(value, "event_loss")?,
         weights: get_u64_vec(value, "weights")?,
@@ -806,11 +797,45 @@ pub struct Manifest {
     pub cases_public: usize,
     pub cases_private: usize,
     pub skipped_variants: usize,
+    pub family_seeds: Vec<(String, u64)>,
+    pub variant_report: VariantReport,
     pub input_hashes: Vec<(String, String)>,
     pub audit: OverlapAudit,
     pub release_eligible_cases: usize,
     pub training_eligible_cases: usize,
     pub limitations: Vec<String>,
+}
+
+fn variant_report_to_json(report: &VariantReport) -> Json {
+    Json::obj(vec![
+        (
+            "capacity_adjustments_applied",
+            Json::usize(report.capacity_adjustments_applied),
+        ),
+        (
+            "capacity_adjustments_skipped",
+            Json::usize(report.capacity_adjustments_skipped),
+        ),
+        (
+            "feasible_targets_generated",
+            Json::usize(report.feasible_targets_generated),
+        ),
+        (
+            "infeasible_targets_generated",
+            Json::usize(report.infeasible_targets_generated),
+        ),
+        ("targets_skipped", Json::usize(report.targets_skipped)),
+    ])
+}
+
+fn variant_report_from_json(value: &Json) -> Result<VariantReport, String> {
+    Ok(VariantReport {
+        capacity_adjustments_applied: get_usize(value, "capacity_adjustments_applied")?,
+        capacity_adjustments_skipped: get_usize(value, "capacity_adjustments_skipped")?,
+        feasible_targets_generated: get_usize(value, "feasible_targets_generated")?,
+        infeasible_targets_generated: get_usize(value, "infeasible_targets_generated")?,
+        targets_skipped: get_usize(value, "targets_skipped")?,
+    })
 }
 
 fn audit_to_json(audit: &OverlapAudit) -> Json {
@@ -881,6 +906,20 @@ pub fn manifest_to_json(manifest: &Manifest) -> Json {
                 ("skipped_variants", Json::usize(manifest.skipped_variants)),
             ]),
         ),
+        (
+            "family_seeds",
+            Json::Obj(
+                manifest
+                    .family_seeds
+                    .iter()
+                    .map(|(family_id, seed)| (family_id.clone(), Json::u64(*seed)))
+                    .collect(),
+            ),
+        ),
+        (
+            "variant_report",
+            variant_report_to_json(&manifest.variant_report),
+        ),
         ("input_hashes", Json::Obj(input_hashes)),
         ("overlap_audit", audit_to_json(&manifest.audit)),
         (
@@ -942,6 +981,21 @@ pub fn manifest_from_json(value: &Json) -> Result<Manifest, String> {
                 .to_string(),
         ));
     }
+    let family_seed_obj = value
+        .get("family_seeds")
+        .and_then(|v| v.as_obj())
+        .ok_or_else(|| "missing 'family_seeds'".to_string())?;
+    let mut family_seeds = Vec::new();
+    for (family_id, seed) in family_seed_obj {
+        family_seeds.push((
+            family_id.clone(),
+            seed.as_u64()
+                .ok_or_else(|| format!("invalid seed for family '{}'", family_id))?,
+        ));
+    }
+    let variant_report_value = value
+        .get("variant_report")
+        .ok_or_else(|| "missing 'variant_report'".to_string())?;
     let audit_value = value
         .get("overlap_audit")
         .ok_or_else(|| "missing 'overlap_audit'".to_string())?;
@@ -973,6 +1027,8 @@ pub fn manifest_from_json(value: &Json) -> Result<Manifest, String> {
         cases_public: get_usize(cases, "public")?,
         cases_private: get_usize(cases, "private")?,
         skipped_variants: get_usize(cases, "skipped_variants")?,
+        family_seeds,
+        variant_report: variant_report_from_json(variant_report_value)?,
         input_hashes,
         audit: audit_from_json(audit_value)?,
         release_eligible_cases: release_cases,
@@ -998,7 +1054,7 @@ fn bundle_readme(manifest: &Manifest) -> String {
     out.push_str("```sh\n");
     out.push_str(&manifest.command);
     out.push_str("\n```\n\n");
-    out.push_str("Replay offline from the committed files (checks hashes, invariants, overlap audit, solutions, and metrics):\n\n");
+    out.push_str("Replay offline from the committed files (regenerates families/cases from the recorded seed, then checks hashes, invariants, overlap audit, solutions, and metrics):\n\n");
     out.push_str("```sh\n");
     out.push_str(&manifest.offline_command);
     out.push_str("\n```\n\n");
@@ -1035,6 +1091,7 @@ pub fn write_bundle(
     records: &[CaseRecord],
     audit: &OverlapAudit,
     skipped: &[String],
+    variant_report: &VariantReport,
 ) -> Result<Manifest, String> {
     fs::create_dir_all(out_dir)
         .map_err(|e| format!("cannot create {}: {}", out_dir.display(), e))?;
@@ -1100,6 +1157,11 @@ pub fn write_bundle(
         cases_public,
         cases_private,
         skipped_variants: skipped.len(),
+        family_seeds: families
+            .iter()
+            .map(|family| (family.family_id.clone(), family.seed))
+            .collect(),
+        variant_report: variant_report.clone(),
         input_hashes: hashes,
         audit: audit.clone(),
         release_eligible_cases: records.iter().filter(|r| r.release_eligible).count(),
@@ -1127,7 +1189,7 @@ pub struct BenchmarkRun {
 
 pub fn run_benchmark(cfg: &BenchConfig, out_dir: &Path) -> Result<BenchmarkRun, String> {
     let families = generate_families(cfg);
-    let (cases, skipped) = generate_cases(cfg, &families);
+    let (cases, skipped, variant_report) = generate_cases(cfg, &families);
     let audit = audit_cases(&cases);
     if !audit.is_clean() {
         return Err(format!(
@@ -1160,7 +1222,8 @@ pub fn run_benchmark(cfg: &BenchConfig, out_dir: &Path) -> Result<BenchmarkRun, 
         );
         if let Some(exact) = record.policy_outcomes.iter().find(|o| o.policy == "exact") {
             let agrees = if record.truth.feasible {
-                exact.classification == "valid_feasible" && exact.gap_abs == Some(0)
+                exact.classification == "valid_feasible"
+                    && (record.truth.optimal_cost.is_none() || exact.gap_abs == Some(0))
             } else {
                 exact.classification == "true_impossible"
             };
@@ -1173,7 +1236,15 @@ pub fn run_benchmark(cfg: &BenchConfig, out_dir: &Path) -> Result<BenchmarkRun, 
         }
         records.push(record);
     }
-    let manifest = write_bundle(out_dir, cfg, &families, &records, &audit, &skipped)?;
+    let manifest = write_bundle(
+        out_dir,
+        cfg,
+        &families,
+        &records,
+        &audit,
+        &skipped,
+        &variant_report,
+    )?;
     Ok(BenchmarkRun {
         manifest,
         records,
@@ -1267,7 +1338,51 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
         }
     }
 
-    // 2. Parse public and private tasks.
+    // 2. Regenerate the expected families and cases from the recorded seed and
+    // generator revision so stored tasks, signatures, and seeds are tied to
+    // reproducible provenance rather than trusted from the bundle.
+    let expected_cfg = BenchConfig {
+        seed: manifest.seed,
+        families: manifest.families_total,
+        variants_per_family: manifest.variants_per_family,
+    };
+    let expected_families = generate_families(&expected_cfg);
+    let (expected_cases, expected_skipped, expected_report) =
+        generate_cases(&expected_cfg, &expected_families);
+    let expected_seeds: Vec<(String, u64)> = expected_families
+        .iter()
+        .map(|family| (family.family_id.clone(), family.seed))
+        .collect();
+    if expected_seeds != manifest.family_seeds {
+        mismatches.push(
+            "manifest family_seeds do not match families regenerated from the seed".to_string(),
+        );
+    }
+    if expected_report != manifest.variant_report {
+        mismatches.push(
+            "manifest variant_report does not match variants regenerated from the seed".to_string(),
+        );
+    }
+    if expected_skipped.len() != manifest.skipped_variants {
+        mismatches.push(format!(
+            "manifest skipped_variants {} does not match regenerated count {}",
+            manifest.skipped_variants,
+            expected_skipped.len()
+        ));
+    }
+    if expected_cases.len() != manifest.cases_total {
+        mismatches.push(format!(
+            "manifest cases_total {} does not match regenerated count {}",
+            manifest.cases_total,
+            expected_cases.len()
+        ));
+    }
+    let expected_by_case: HashMap<String, &crate::generator::GeneratedCase> = expected_cases
+        .iter()
+        .map(|case| (case.task.case_id.clone(), case))
+        .collect();
+
+    // 2b. Parse public and private tasks.
     let public_task_jsons = parse_jsonl(
         &read_text(&bundle_dir.join("public/tasks.jsonl"))?,
         "public/tasks.jsonl",
@@ -1448,6 +1563,38 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
                 task.family_kind,
                 stored.split.as_str()
             ));
+        }
+        match expected_by_case.get(&stored.case_id) {
+            Some(expected) => {
+                if expected.split != stored.split {
+                    mismatches.push(format!(
+                        "case '{}': split differs from regenerated family split",
+                        stored.case_id
+                    ));
+                }
+                if expected.family_signature != stored.family_signature {
+                    mismatches.push(format!(
+                        "case '{}': family_signature does not match regenerated family",
+                        stored.case_id
+                    ));
+                }
+                if expected.instance_signature != stored.instance_signature {
+                    mismatches.push(format!(
+                        "case '{}': instance_signature does not match regenerated case",
+                        stored.case_id
+                    ));
+                }
+                if expected.task != *task {
+                    mismatches.push(format!(
+                        "case '{}': task inputs differ from regenerated case",
+                        stored.case_id
+                    ));
+                }
+            }
+            None => mismatches.push(format!(
+                "case '{}': not produced by regenerating seed {}",
+                stored.case_id, manifest.seed
+            )),
         }
         let expected_family_sig = family_signature(&task.weights, task.demand, task.horizon);
         if expected_family_sig != stored.family_signature {

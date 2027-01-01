@@ -111,7 +111,8 @@ fn run(args: &[String]) -> Result<(), String> {
             let bundle = bundle.ok_or_else(|| "replay requires --bundle <dir>".to_string())?;
             let report = replay_bundle(&bundle)?;
             println!(
-                "Replay OK: {} cases ({} public, {} private), {} policy outcomes checked",
+                "Replay {}: {} cases ({} public, {} private), {} policy outcomes checked",
+                if report.ok() { "OK" } else { "FAILED" },
                 report.cases_checked,
                 report.public_cases,
                 report.private_cases,

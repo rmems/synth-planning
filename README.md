@@ -38,10 +38,10 @@ families (base scenarios)          variants (4 per family)
 
 - Splitting happens at the **underlying family** level before any variant is derived; every variant inherits its family split and the offline replay rejects any family that crosses splits.
 - Constraint family kinds: `balanced`, `exact_caps`, `tight`, `weight_ties`, `skewed_cheap`, `wide_caps`. Because kinds cycle in this order and families alternate public/private, each kind belongs to exactly one split: public covers `balanced`, `tight`, `skewed_cheap`; held-out private covers `exact_caps`, `weight_ties`, `wide_caps`. The private split is therefore evaluated on constraint families never exposed in public inputs.
-- Variants vary one capacity by `+-1` and the interruption timing (periods 1, 2, 3, `H`), pairing feasible and infeasible post-event outcomes.
-- **Overlap detection**: canonical SHA-256 signatures for families (`family_signature`, derived from weights, demand, and horizon so replay recomputes it from any variant task) and post-event instances (`instance_signature`). Generation skips colliding variants, keeps family signatures unique, and the benchmark fails if any family or instance overlap (including cross-split) is detected.
+- Variant matrix (four variants per family, index `v`): even variants target a feasible post-event suffix and odd variants target an infeasible one. Capacity perturbation follows `v % 4`: `1` adds `+1` to one rotated resource, `2` subtracts `1` when the base demand stays feasible (skipped and counted in the manifest `variant_report` for zero-slack families such as `exact_caps`), and `0`/`3` leave capacities unchanged. Interruption timing cycles over periods 1, 2, 3, and `H` (deduplicated when a period has no remaining demand). Variants whose target feasibility cannot be realized are skipped and reported instead of being emitted with the wrong outcome.
+- **Overlap detection**: canonical SHA-256 signatures for families (`family_signature`, derived from weights, demand, and horizon so replay recomputes it from any variant task) and post-event instances (`instance_signature`). Generation keeps family signatures unique (retrying with derived salt), skips colliding variants, and the benchmark fails if any family or instance overlap (including cross-split) is detected.
 - **Held-out boundary**: each family kind belongs to one split side; generation and replay reject any family kind placed on the wrong side.
-- **Targeted pairing**: even variants target a feasible post-event suffix and odd variants target an infeasible one. When no candidate event can realize the target (for example zero-slack `exact_caps` families where any real loss is infeasible), generation picks the candidate closest to the target and the bundle reports actual feasibility.
+- **Targeted pairing**: variants are only emitted when the chosen capacity loss realizes the parity target, so every even variant is feasible and every odd variant is infeasible.
 - **No private solution leakage**: `public/tasks.jsonl` contains inputs only; solution keys are forbidden and checked during replay, and public/private task files are disjoint.
 
 ## CLI
@@ -50,8 +50,9 @@ families (base scenarios)          variants (4 per family)
 # Regenerate the research bundle (seed 3003, 12 families, 4 variants each)
 cargo run --release -- benchmark --seed 3003 --out bundles/rm-3003
 
-# Replay the committed bundle offline: verifies input hashes, invariants,
-# locked prefixes, family split inheritance, overlap audit, stored solutions, and metrics
+# Replay the committed bundle offline: re-checks input hashes, regenerates
+# families/cases from the recorded seed, verifies task and locked-prefix invariants,
+# family split and held-out kind boundaries, overlap audit, stored solutions, and metrics
 cargo run --release -- replay --bundle bundles/rm-3003
 
 # Other commands
@@ -66,7 +67,7 @@ The crate has no external dependencies; all modules (`sha256`, `json`, `rng`) ar
 | File | Contents |
 | --- | --- |
 | `README.md` | Bundle layout, commands, eligibility rules, limitations. |
-| `manifest.json` | Generator revision, seed, input SHA-256 hashes, overlap audit, eligibility counts/rules, limitations. |
+| `manifest.json` | Generator revision, base and per-family seeds, variant construction report, input SHA-256 hashes, overlap audit, eligibility counts/rules, limitations. |
 | `metrics.json` | Per-policy and per-family metrics with explicit denominators. |
 | `public/tasks.jsonl` | Public-split task inputs only (no solutions, verdicts, or optimal costs). |
 | `private/tasks.jsonl` | Held-out family task inputs. |
