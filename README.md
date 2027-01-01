@@ -16,6 +16,7 @@ checkout, run the following offline using two fresh output directories.
 cargo fmt --check
 cargo clippy --locked --offline --all-targets -- -D warnings
 cargo test --locked --offline
+mkdir -p target
 cargo run --locked --offline -- generate target/first 42
 cargo run --locked --offline -- generate target/replay 42
 cargo run --locked --offline -- check target/first/problem.json '[6,4]'

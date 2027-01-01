@@ -146,14 +146,18 @@ fn read_allocation(candidate: &str, problem: &Problem) -> Result<Vec<f64>, Box<d
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let args: Vec<_> = env::args().skip(1).collect();
+    let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [cmd, dir, seed] if cmd == "generate" => generate(Path::new(dir), seed.parse()?),
+        [cmd, dir, seed] if cmd == "generate" => {
+            let seed = seed.to_str().ok_or("seed must be valid UTF-8")?.parse()?;
+            generate(Path::new(dir), seed)
+        }
         [cmd, file, candidate] if cmd == "check" => {
             let public: Public = serde_json::from_slice(&fs::read(file)?)?;
             if public.version != VERSION {
                 return Err("unsupported version".into());
             }
+            let candidate = candidate.to_str().ok_or("candidate must be valid UTF-8")?;
             let x = read_allocation(candidate, &public.problem)?;
             let score = public.problem.evaluate(&x)?;
             println!("{}", serde_json::to_string(&score)?);

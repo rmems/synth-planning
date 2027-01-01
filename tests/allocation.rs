@@ -13,6 +13,19 @@ fn feasibility_precedes_scoring() {
     assert!(best.optimal);
     assert!(!p.evaluate(&[5., 5.]).unwrap().optimal);
     assert_eq!(p.evaluate(&[8., 2.]), Err("capacity exceeded"));
+    assert_eq!(
+        p.feasible(&[6., 4., 0.]),
+        Err("invalid allocation dimensions")
+    );
+    let sign_case = Problem {
+        demand: 10,
+        weights: vec![1, 4],
+        caps: vec![6, 11],
+    };
+    assert_eq!(
+        sign_case.feasible(&[-1., 11.]),
+        Err("expected finite nonnegative allocation")
+    );
     for x in [
         &[10.][..],
         &[5., 4.],
@@ -63,6 +76,25 @@ fn replay_and_check_without_answer() {
                 .success()
         );
     }
+    let odd = cli()
+        .current_dir(&dir)
+        .args(["generate", "odd", "18446744073709551615"])
+        .output()
+        .unwrap();
+    assert!(
+        odd.status.success(),
+        "{}",
+        String::from_utf8_lossy(&odd.stderr)
+    );
+    let odd_public: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.join("odd/problem.json")).unwrap()).unwrap();
+    let odd_answer: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.join("odd/answer.json")).unwrap()).unwrap();
+    assert_eq!(odd_public["seed"].as_u64(), Some(u64::MAX));
+    assert_eq!(odd_answer["seed"].as_u64(), Some(u64::MAX));
+    assert_eq!(odd_public["problem"]["weights"], serde_json::json!([4, 1]));
+    assert_eq!(odd_public["problem"]["caps"], serde_json::json!([10, 6]));
+    assert_eq!(odd_answer["allocation"], serde_json::json!([4.0, 6.0]));
     let mut sums = String::new();
     for file in ["problem.json", "answer.json"] {
         let data = fs::read(dir.join("one").join(file)).unwrap();
@@ -175,6 +207,15 @@ fn many_varied_weights_with_saturation_stay_feasible() {
     assert!(p.feasible(&result).is_ok());
     assert!(p.evaluate(&result).unwrap().optimal);
     assert!(result.contains(&1_000_000.0));
+    let reversed = Problem {
+        demand: p.demand,
+        weights: p.weights.iter().rev().copied().collect(),
+        caps: p.caps.iter().rev().copied().collect(),
+    };
+    let reversed_result = reversed.solve().unwrap();
+    let forward_cost = p.evaluate(&result).unwrap().cost;
+    let reverse_cost = reversed.evaluate(&reversed_result).unwrap().cost;
+    assert!((forward_cost - reverse_cost).abs() <= forward_cost * 1e-12);
     let free_index = result.iter().position(|&x| x < 1_000_000.0).unwrap();
     let level = f64::from(p.weights[free_index]) * result[free_index];
     for (&weight, &value) in p.weights.iter().zip(&result) {
@@ -185,4 +226,60 @@ fn many_varied_weights_with_saturation_stay_feasible() {
             assert!((marginal - level).abs() <= level * 1e-12);
         }
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_handles_non_utf8_paths_and_rejects_non_utf8_text_arguments() {
+    use std::{ffi::OsString, fs, os::unix::ffi::OsStringExt, process::Command};
+    let root = std::env::temp_dir().join(format!(
+        "planning-ospath-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&root).unwrap();
+    let dir = root.join(OsString::from_vec(vec![b'p', 0xff]));
+    let cli = || Command::new(env!("CARGO_BIN_EXE_synth-planning"));
+    let generated = cli().arg("generate").arg(&dir).arg("42").output().unwrap();
+    assert!(
+        generated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&generated.stderr)
+    );
+    let checked = cli()
+        .arg("check")
+        .arg(dir.join("problem.json"))
+        .arg("[6,4]")
+        .output()
+        .unwrap();
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    let invalid = OsString::from_vec(vec![0xff]);
+    let bad_seed = cli()
+        .arg("generate")
+        .arg(root.join("other"))
+        .arg(&invalid)
+        .output()
+        .unwrap();
+    assert!(!bad_seed.status.success());
+    assert!(String::from_utf8_lossy(&bad_seed.stderr).contains("seed must be valid UTF-8"));
+    assert!(!String::from_utf8_lossy(&bad_seed.stderr).contains("panicked"));
+    let bad_candidate = cli()
+        .arg("check")
+        .arg(dir.join("problem.json"))
+        .arg(&invalid)
+        .output()
+        .unwrap();
+    assert!(!bad_candidate.status.success());
+    assert!(
+        String::from_utf8_lossy(&bad_candidate.stderr).contains("candidate must be valid UTF-8")
+    );
+    assert!(!String::from_utf8_lossy(&bad_candidate.stderr).contains("panicked"));
+    fs::remove_dir_all(root).unwrap();
 }
