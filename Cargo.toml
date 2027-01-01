@@ -1,0 +1,17 @@
+[package]
+name = "synth-planning"
+version = "0.1.0"
+edition = "2021"
+description = "Seeded generator and benchmark for constraint-aware planning and replanning tasks"
+license = "MIT"
+
+[lib]
+name = "synth_planning"
+path = "src/lib.rs"
+
+[[bin]]
+name = "synth-planning"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 2

@@ -1,0 +1,629 @@
+{
+  "bundle_version": "rm-3003.v1",
+  "generator_version": "0.1.0",
+  "generator_revision": "synth-planning 0.1.0 (rev 1)",
+  "seed": 3003,
+  "cases": {
+    "total": 48,
+    "public": 24,
+    "private": 24
+  },
+  "ground_truth": {
+    "feasible": 23,
+    "infeasible": 25,
+    "denominator_cases": 48
+  },
+  "policies": {
+    "greedy": {
+      "truth_feasible": 23,
+      "truth_infeasible": 25,
+      "valid_feasible": 23,
+      "invalid_allocations": 0,
+      "false_impossible": 0,
+      "true_impossible": 25,
+      "feasibility": {
+        "valid_feasible": 23,
+        "denominator_truth_feasible": 23,
+        "rate": 1
+      },
+      "cost_gap_absolute": {
+        "mean": 19.217391304347824,
+        "max": 220,
+        "denominator_feasible_valid": 23
+      },
+      "cost_gap_relative": {
+        "mean": 0.09365588685705424,
+        "max": 0.5757575757575758,
+        "denominator_feasible_valid": 23
+      },
+      "impossibility": {
+        "claims": 25,
+        "correct": 25,
+        "precision": 1,
+        "precision_denominator_claims": 25,
+        "recall": 1,
+        "recall_denominator_infeasible": 25
+      }
+    },
+    "repair": {
+      "truth_feasible": 23,
+      "truth_infeasible": 25,
+      "valid_feasible": 23,
+      "invalid_allocations": 0,
+      "false_impossible": 0,
+      "true_impossible": 25,
+      "feasibility": {
+        "valid_feasible": 23,
+        "denominator_truth_feasible": 23,
+        "rate": 1
+      },
+      "cost_gap_absolute": {
+        "mean": 1.3043478260869565,
+        "max": 10,
+        "denominator_feasible_valid": 23
+      },
+      "cost_gap_relative": {
+        "mean": 0.043242471428378476,
+        "max": 0.5,
+        "denominator_feasible_valid": 23
+      },
+      "impossibility": {
+        "claims": 25,
+        "correct": 25,
+        "precision": 1,
+        "precision_denominator_claims": 25,
+        "recall": 1,
+        "recall_denominator_infeasible": 25
+      }
+    },
+    "exact": {
+      "truth_feasible": 23,
+      "truth_infeasible": 25,
+      "valid_feasible": 23,
+      "invalid_allocations": 0,
+      "false_impossible": 0,
+      "true_impossible": 25,
+      "feasibility": {
+        "valid_feasible": 23,
+        "denominator_truth_feasible": 23,
+        "rate": 1
+      },
+      "cost_gap_absolute": {
+        "mean": 0,
+        "max": 0,
+        "denominator_feasible_valid": 23
+      },
+      "cost_gap_relative": {
+        "mean": 0,
+        "max": 0,
+        "denominator_feasible_valid": 23
+      },
+      "impossibility": {
+        "claims": 25,
+        "correct": 25,
+        "precision": 1,
+        "precision_denominator_claims": 25,
+        "recall": 1,
+        "recall_denominator_infeasible": 25
+      }
+    }
+  },
+  "per_family": [
+    {
+      "family_id": "fam-01",
+      "family_kind": "balanced",
+      "split": "public",
+      "cases": 4,
+      "truth_feasible": 3,
+      "truth_infeasible": 1,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 17,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "repair": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 2.3333333333333335,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "exact": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        }
+      }
+    },
+    {
+      "family_id": "fam-02",
+      "family_kind": "exact_caps",
+      "split": "private",
+      "cases": 4,
+      "truth_feasible": 1,
+      "truth_infeasible": 3,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "repair": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "exact": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        }
+      }
+    },
+    {
+      "family_id": "fam-03",
+      "family_kind": "tight",
+      "split": "public",
+      "cases": 4,
+      "truth_feasible": 3,
+      "truth_infeasible": 1,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "repair": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "exact": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        }
+      }
+    },
+    {
+      "family_id": "fam-04",
+      "family_kind": "weight_ties",
+      "split": "private",
+      "cases": 4,
+      "truth_feasible": 1,
+      "truth_infeasible": 3,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "repair": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "exact": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        }
+      }
+    },
+    {
+      "family_id": "fam-05",
+      "family_kind": "skewed_cheap",
+      "split": "public",
+      "cases": 4,
+      "truth_feasible": 1,
+      "truth_infeasible": 3,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "repair": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "exact": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        }
+      }
+    },
+    {
+      "family_id": "fam-06",
+      "family_kind": "wide_caps",
+      "split": "private",
+      "cases": 4,
+      "truth_feasible": 1,
+      "truth_infeasible": 3,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "repair": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "exact": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        }
+      }
+    },
+    {
+      "family_id": "fam-07",
+      "family_kind": "balanced",
+      "split": "public",
+      "cases": 4,
+      "truth_feasible": 1,
+      "truth_infeasible": 3,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "repair": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        },
+        "exact": {
+          "truth_feasible": 1,
+          "truth_infeasible": 3,
+          "valid_feasible": 1,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 1,
+          "impossibility_claims": 3,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 3
+        }
+      }
+    },
+    {
+      "family_id": "fam-08",
+      "family_kind": "exact_caps",
+      "split": "private",
+      "cases": 4,
+      "truth_feasible": 0,
+      "truth_infeasible": 4,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 0,
+          "truth_infeasible": 4,
+          "valid_feasible": 0,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": null,
+          "cost_gap_denominator": 0,
+          "impossibility_claims": 4,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 4
+        },
+        "repair": {
+          "truth_feasible": 0,
+          "truth_infeasible": 4,
+          "valid_feasible": 0,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": null,
+          "cost_gap_denominator": 0,
+          "impossibility_claims": 4,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 4
+        },
+        "exact": {
+          "truth_feasible": 0,
+          "truth_infeasible": 4,
+          "valid_feasible": 0,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": null,
+          "cost_gap_denominator": 0,
+          "impossibility_claims": 4,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 4
+        }
+      }
+    },
+    {
+      "family_id": "fam-09",
+      "family_kind": "tight",
+      "split": "public",
+      "cases": 4,
+      "truth_feasible": 3,
+      "truth_infeasible": 1,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 5,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "repair": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "exact": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        }
+      }
+    },
+    {
+      "family_id": "fam-10",
+      "family_kind": "weight_ties",
+      "split": "private",
+      "cases": 4,
+      "truth_feasible": 4,
+      "truth_infeasible": 0,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 4,
+          "truth_infeasible": 0,
+          "valid_feasible": 4,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 5,
+          "cost_gap_denominator": 4,
+          "impossibility_claims": 0,
+          "impossibility_precision": null,
+          "impossibility_precision_denominator": 0
+        },
+        "repair": {
+          "truth_feasible": 4,
+          "truth_infeasible": 0,
+          "valid_feasible": 4,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 5,
+          "cost_gap_denominator": 4,
+          "impossibility_claims": 0,
+          "impossibility_precision": null,
+          "impossibility_precision_denominator": 0
+        },
+        "exact": {
+          "truth_feasible": 4,
+          "truth_infeasible": 0,
+          "valid_feasible": 4,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 4,
+          "impossibility_claims": 0,
+          "impossibility_precision": null,
+          "impossibility_precision_denominator": 0
+        }
+      }
+    },
+    {
+      "family_id": "fam-11",
+      "family_kind": "skewed_cheap",
+      "split": "public",
+      "cases": 4,
+      "truth_feasible": 2,
+      "truth_infeasible": 2,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 2,
+          "truth_infeasible": 2,
+          "valid_feasible": 2,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 2,
+          "impossibility_claims": 2,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 2
+        },
+        "repair": {
+          "truth_feasible": 2,
+          "truth_infeasible": 2,
+          "valid_feasible": 2,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 2,
+          "impossibility_claims": 2,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 2
+        },
+        "exact": {
+          "truth_feasible": 2,
+          "truth_infeasible": 2,
+          "valid_feasible": 2,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 2,
+          "impossibility_claims": 2,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 2
+        }
+      }
+    },
+    {
+      "family_id": "fam-12",
+      "family_kind": "wide_caps",
+      "split": "private",
+      "cases": 4,
+      "truth_feasible": 3,
+      "truth_infeasible": 1,
+      "policies": {
+        "greedy": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 118.66666666666667,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "repair": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 1,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        },
+        "exact": {
+          "truth_feasible": 3,
+          "truth_infeasible": 1,
+          "valid_feasible": 3,
+          "invalid_allocations": 0,
+          "cost_gap_absolute_mean": 0,
+          "cost_gap_denominator": 3,
+          "impossibility_claims": 1,
+          "impossibility_precision": 1,
+          "impossibility_precision_denominator": 1
+        }
+      }
+    }
+  ]
+}
