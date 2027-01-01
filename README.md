@@ -10,13 +10,14 @@ in inverse proportion to positive weights, fixing saturated resources and repeat
 
 Use stable Rust with rustfmt and Clippy. On a connected machine, prime the
 Cargo cache once with `cargo fetch --locked`. With that cache and a clean
-checkout, run the following offline using two fresh output directories.
+checkout, run the following offline in PowerShell or a POSIX shell. Use the
+default Cargo target directory so the build creates `target`, and make sure
+`target/first` and `target/replay` do not already exist.
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --offline --all-targets -- -D warnings
 cargo test --locked --offline
-mkdir -p target
 cargo run --locked --offline -- generate target/first 42
 cargo run --locked --offline -- generate target/replay 42
 cargo run --locked --offline -- check target/first/problem.json '[6,4]'

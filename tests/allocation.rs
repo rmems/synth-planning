@@ -76,6 +76,32 @@ fn replay_and_check_without_answer() {
                 .success()
         );
     }
+    #[cfg(unix)]
+    {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+        let invalid = OsString::from_vec(vec![0xff]);
+        let bad_seed = cli()
+            .arg("generate")
+            .arg(dir.join("other"))
+            .arg(&invalid)
+            .output()
+            .unwrap();
+        assert!(!bad_seed.status.success());
+        assert!(String::from_utf8_lossy(&bad_seed.stderr).contains("seed must be valid UTF-8"));
+        assert!(!String::from_utf8_lossy(&bad_seed.stderr).contains("panicked"));
+        let bad_candidate = cli()
+            .arg("check")
+            .arg(dir.join("one/problem.json"))
+            .arg(&invalid)
+            .output()
+            .unwrap();
+        assert!(!bad_candidate.status.success());
+        assert!(
+            String::from_utf8_lossy(&bad_candidate.stderr)
+                .contains("candidate must be valid UTF-8")
+        );
+        assert!(!String::from_utf8_lossy(&bad_candidate.stderr).contains("panicked"));
+    }
     let odd = cli()
         .current_dir(&dir)
         .args(["generate", "odd", "18446744073709551615"])
@@ -230,7 +256,7 @@ fn many_varied_weights_with_saturation_stay_feasible() {
 
 #[cfg(unix)]
 #[test]
-fn cli_handles_non_utf8_paths_and_rejects_non_utf8_text_arguments() {
+fn cli_handles_non_utf8_paths_when_supported() {
     use std::{ffi::OsString, fs, os::unix::ffi::OsStringExt, process::Command};
     let root = std::env::temp_dir().join(format!(
         "planning-ospath-{}-{}",
@@ -242,6 +268,20 @@ fn cli_handles_non_utf8_paths_and_rejects_non_utf8_text_arguments() {
     ));
     fs::create_dir(&root).unwrap();
     let dir = root.join(OsString::from_vec(vec![b'p', 0xff]));
+    // Probe the actual temp filesystem before testing the CLI. APFS can
+    // reject invalid UTF-8 with EINVAL or EILSEQ (92 on Darwin).
+    match fs::create_dir(&dir) {
+        Ok(()) => fs::remove_dir(&dir).unwrap(),
+        Err(err)
+            if err.kind() == std::io::ErrorKind::InvalidInput
+                || (cfg!(target_vendor = "apple") && err.raw_os_error() == Some(92)) =>
+        {
+            eprintln!("Skipping non-UTF-8 path round-trip: {err}");
+            fs::remove_dir(root).unwrap();
+            return;
+        }
+        Err(err) => panic!("failed to probe non-UTF-8 directory: {err}"),
+    }
     let cli = || Command::new(env!("CARGO_BIN_EXE_synth-planning"));
     let generated = cli().arg("generate").arg(&dir).arg("42").output().unwrap();
     assert!(
@@ -260,26 +300,5 @@ fn cli_handles_non_utf8_paths_and_rejects_non_utf8_text_arguments() {
         "{}",
         String::from_utf8_lossy(&checked.stderr)
     );
-    let invalid = OsString::from_vec(vec![0xff]);
-    let bad_seed = cli()
-        .arg("generate")
-        .arg(root.join("other"))
-        .arg(&invalid)
-        .output()
-        .unwrap();
-    assert!(!bad_seed.status.success());
-    assert!(String::from_utf8_lossy(&bad_seed.stderr).contains("seed must be valid UTF-8"));
-    assert!(!String::from_utf8_lossy(&bad_seed.stderr).contains("panicked"));
-    let bad_candidate = cli()
-        .arg("check")
-        .arg(dir.join("problem.json"))
-        .arg(&invalid)
-        .output()
-        .unwrap();
-    assert!(!bad_candidate.status.success());
-    assert!(
-        String::from_utf8_lossy(&bad_candidate.stderr).contains("candidate must be valid UTF-8")
-    );
-    assert!(!String::from_utf8_lossy(&bad_candidate.stderr).contains("panicked"));
     fs::remove_dir_all(root).unwrap();
 }
