@@ -49,7 +49,9 @@ impl ReplanTask {
         let start = (event_period as usize).saturating_sub(1);
         for row in self.nominal_plan.iter().skip(start) {
             for (i, value) in row.iter().enumerate() {
-                suffix[i] += *value;
+                if let Some(slot) = suffix.get_mut(i) {
+                    *slot = slot.saturating_add(*value);
+                }
             }
         }
         suffix
@@ -143,14 +145,16 @@ impl ReplanTask {
                 continue;
             }
             for (i, value) in row.iter().enumerate() {
-                period_totals[p] += *value;
-                resource_totals[i] += *value;
+                period_totals[p] = period_totals[p].saturating_add(*value);
+                resource_totals[i] = resource_totals[i].saturating_add(*value);
                 if p + 1 < self.event_period as usize {
-                    prefix_sums[i] += *value;
+                    prefix_sums[i] = prefix_sums[i].saturating_add(*value);
                 }
             }
         }
-        let plan_total: u64 = period_totals.iter().sum();
+        let plan_total: u64 = period_totals
+            .iter()
+            .fold(0u64, |acc, total| acc.saturating_add(*total));
         if plan_total != self.demand {
             errors.push(format!(
                 "nominal_plan total {} does not match demand {}",
@@ -177,7 +181,10 @@ impl ReplanTask {
                 }
             }
         }
-        let locked_total: u64 = self.locked_prefix.iter().sum();
+        let locked_total: u64 = self
+            .locked_prefix
+            .iter()
+            .fold(0u64, |acc, value| acc.saturating_add(*value));
         if self.demand.saturating_sub(locked_total) != self.remaining_demand {
             errors.push(format!(
                 "remaining_demand {} does not equal demand {} minus locked {}",

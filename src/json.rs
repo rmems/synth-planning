@@ -6,7 +6,10 @@ use std::fmt::Write as _;
 pub enum Json {
     Null,
     Bool(bool),
+    /// Finite floating-point number, always serialized with a decimal point.
     Num(f64),
+    /// Lossless unsigned integer, serialized as an integer literal.
+    UInt(u64),
     Str(String),
     Arr(Vec<Json>),
     Obj(Vec<(String, Json)>),
@@ -27,15 +30,15 @@ impl Json {
     }
 
     pub fn u64(v: u64) -> Json {
-        Json::Num(v as f64)
+        Json::UInt(v)
     }
 
     pub fn usize(v: usize) -> Json {
-        Json::Num(v as f64)
+        Json::UInt(v as u64)
     }
 
     pub fn arr_u64(values: &[u64]) -> Json {
-        Json::Arr(values.iter().map(|&x| Json::Num(x as f64)).collect())
+        Json::Arr(values.iter().map(|&x| Json::UInt(x)).collect())
     }
 
     pub fn arr_str(values: &[String]) -> Json {
@@ -87,12 +90,14 @@ impl Json {
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             Json::Num(n) => Some(*n),
+            Json::UInt(v) => Some(*v as f64),
             _ => None,
         }
     }
 
     pub fn as_u64(&self) -> Option<u64> {
         match self {
+            Json::UInt(v) => Some(*v),
             Json::Num(n)
                 if n.is_finite()
                     && *n >= 0.0
@@ -135,6 +140,9 @@ impl Json {
             Json::Null => out.push_str("null"),
             Json::Bool(true) => out.push_str("true"),
             Json::Bool(false) => out.push_str("false"),
+            Json::UInt(v) => {
+                let _ = write!(out, "{}", v);
+            }
             Json::Num(n) => write_number(*n, out),
             Json::Str(s) => write_string(s, out),
             Json::Arr(items) => {
@@ -210,10 +218,15 @@ impl Json {
 fn write_number(n: f64, out: &mut String) {
     if !n.is_finite() {
         out.push_str("null");
-    } else if n.fract() == 0.0 && n.abs() < 1e15 {
-        let _ = write!(out, "{}", n as i64);
-    } else {
-        let _ = write!(out, "{}", n);
+        return;
+    }
+    let start = out.len();
+    let _ = write!(out, "{}", n);
+    let rendered = &out[start..];
+    // Keep floating-point values distinguishable from lossless integers so a
+    // round trip yields the same Json variant.
+    if !rendered.contains('.') && !rendered.contains('e') && !rendered.contains('E') {
+        out.push_str(".0");
     }
 }
 
@@ -467,6 +480,12 @@ impl<'a> Parser<'a> {
         }
         let text = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| "invalid number".to_string())?;
+        let is_float = text.contains('.') || text.contains('e') || text.contains('E');
+        if !is_float && !text.starts_with('-') {
+            if let Ok(value) = text.parse::<u64>() {
+                return Ok(Json::UInt(value));
+            }
+        }
         let value: f64 = text
             .parse()
             .map_err(|_| format!("invalid number '{}'", text))?;

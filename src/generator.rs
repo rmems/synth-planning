@@ -8,7 +8,7 @@ use crate::rng::{mix_seed, Rng};
 use crate::sha256::sha256_hex_str;
 
 pub const GENERATOR_VERSION: &str = "0.1.0";
-pub const GENERATOR_REVISION: &str = "synth-planning 0.1.0 (rev 1)";
+pub const GENERATOR_REVISION: &str = "synth-planning 0.1.0 (rev 2)";
 pub const HORIZON: u32 = 5;
 
 /// Bundle split. The split unit is the underlying family (base scenario):
@@ -71,6 +71,28 @@ impl FamilyKind {
             FamilyKind::WideCaps => "wide_caps",
         }
     }
+
+    pub fn parse(text: &str) -> Option<FamilyKind> {
+        match text {
+            "balanced" => Some(FamilyKind::Balanced),
+            "exact_caps" => Some(FamilyKind::ExactCaps),
+            "tight" => Some(FamilyKind::Tight),
+            "weight_ties" => Some(FamilyKind::WeightTies),
+            "skewed_cheap" => Some(FamilyKind::SkewedCheap),
+            "wide_caps" => Some(FamilyKind::WideCaps),
+            _ => None,
+        }
+    }
+
+    /// Held-out assignment of a constraint family kind. Public kinds are
+    /// balanced, tight, and skewed_cheap; private kinds are exact_caps,
+    /// weight_ties, and wide_caps.
+    pub fn split(self) -> Split {
+        match self {
+            FamilyKind::Balanced | FamilyKind::Tight | FamilyKind::SkewedCheap => Split::Public,
+            FamilyKind::ExactCaps | FamilyKind::WeightTies | FamilyKind::WideCaps => Split::Private,
+        }
+    }
 }
 
 /// Benchmark configuration.
@@ -124,19 +146,15 @@ pub fn generate_families(cfg: &BenchConfig) -> Vec<BaseFamily> {
     let mut seen: HashSet<String> = HashSet::new();
     for index in 0..cfg.families {
         let kind = FamilyKind::ALL[index % FamilyKind::ALL.len()];
-        let split = if index % 2 == 1 {
-            Split::Private
-        } else {
-            Split::Public
-        };
+        let split = kind.split();
         let mut salt = 0u64;
         loop {
             let seed = mix_seed(cfg.seed, "family", (index as u64) * 1000 + salt);
             let mut rng = Rng::new(seed);
             let (weights, caps, demand) = sample_scenario(&mut rng, kind);
             let horizon = HORIZON;
-            let signature = family_signature(&weights, &caps, demand, horizon);
-            if seen.insert(signature.clone()) || salt > 200 {
+            let signature = family_signature(&weights, demand, horizon);
+            if seen.insert(signature.clone()) {
                 families.push(BaseFamily {
                     family_index: index,
                     family_id: format!("fam-{:02}", index + 1),
@@ -152,6 +170,11 @@ pub fn generate_families(cfg: &BenchConfig) -> Vec<BaseFamily> {
                 break;
             }
             salt += 1;
+            assert!(
+                salt <= 10_000,
+                "could not generate a unique family signature for family index {}",
+                index
+            );
         }
     }
     families
@@ -313,24 +336,47 @@ fn choose_event(
         (zero_suffix, rotated)
     });
 
+    // When no candidate can realize the target (for example zero-slack
+    // exact_caps families where any real capacity loss makes the remaining
+    // demand infeasible), return the candidate closest to the target: maximum
+    // remaining capacity for a feasible target, minimum for an infeasible one.
+    let mut best: Option<(u64, EventChoice)> = None;
     let mut first_candidate: Option<EventChoice> = None;
     for &r in &order {
         for loss in candidate_losses(caps[r], locked[r]) {
             let remaining = remaining_caps_after(caps, locked, r, loss);
-            let total: u64 = remaining.iter().sum();
+            let total: u64 = remaining
+                .iter()
+                .fold(0u64, |acc, cap| acc.saturating_add(*cap));
             let feasible = total >= remaining_demand;
+            let choice = EventChoice { resource: r, loss };
             if first_candidate.is_none() {
-                first_candidate = Some(EventChoice { resource: r, loss });
+                first_candidate = Some(choice);
+            }
+            let closer = match best {
+                None => true,
+                Some((best_total, _)) => {
+                    if target_feasible {
+                        total > best_total
+                    } else {
+                        total < best_total
+                    }
+                }
+            };
+            if closer {
+                best = Some((total, choice));
             }
             if feasible == target_feasible {
-                return EventChoice { resource: r, loss };
+                return choice;
             }
         }
     }
-    first_candidate.unwrap_or(EventChoice {
-        resource: 0,
-        loss: 1,
-    })
+    best.map(|(_, choice)| choice)
+        .or(first_candidate)
+        .unwrap_or(EventChoice {
+            resource: 0,
+            loss: 1,
+        })
 }
 
 /// Generate all variants for all families. Variants change one capacity by
@@ -479,13 +525,15 @@ pub fn generate_cases(
     (cases, skipped)
 }
 
-/// Canonical signature of an underlying family (base scenario).
-pub fn family_signature(weights: &[u64], caps: &[u64], demand: u64, horizon: u32) -> String {
-    let mut pairs: Vec<(u64, u64)> = weights.iter().copied().zip(caps.iter().copied()).collect();
-    pairs.sort_unstable();
-    let mut text = format!("family|v1|h={}|d={}|", horizon, demand);
-    for (w, c) in pairs {
-        text.push_str(&format!("w{}c{};", w, c));
+/// Canonical signature of an underlying family. Built from fields that are
+/// invariant across a family's variants (weights, demand, horizon), so replay
+/// can recompute it from any variant task and tie stored signatures to inputs.
+pub fn family_signature(weights: &[u64], demand: u64, horizon: u32) -> String {
+    let mut sorted = weights.to_vec();
+    sorted.sort_unstable();
+    let mut text = format!("family|v2|h={}|d={}|", horizon, demand);
+    for w in sorted {
+        text.push_str(&format!("w{};", w));
     }
     sha256_hex_str(&text)
 }

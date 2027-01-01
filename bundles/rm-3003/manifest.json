@@ -1,7 +1,7 @@
 {
   "bundle_version": "rm-3003.v1",
   "generator_version": "0.1.0",
-  "generator_revision": "synth-planning 0.1.0 (rev 1)",
+  "generator_revision": "synth-planning 0.1.0 (rev 2)",
   "command": "cargo run --release -- benchmark --seed 3003 --families 12 --variants 4 --out bundles/rm-3003",
   "offline_command": "cargo run --release -- replay --bundle bundles/rm-3003",
   "seed": 3003,
@@ -18,10 +18,10 @@
     "skipped_variants": 0
   },
   "input_hashes": {
-    "public/tasks.jsonl": "478f2aba98dd1630285f97a326dac8aa49fd4744968578ad932d4a49f7f3ccf5",
-    "private/tasks.jsonl": "f7ca98c4a05d4ab6f20d2fdeb86eda543029a72e8197fbd0e99424af07c1e5ab",
-    "private/solutions.jsonl": "50fe51fc97c71868e2b51c2ec8157269a7549a69c5b9557ad89ce1ed742cf343",
-    "metrics.json": "c86c75b3ecbd07fef91d21e986c1077c3eeb305c4132f7c83e57163542d84814"
+    "public/tasks.jsonl": "f6fe834c10610fafbb7d849db5d9ac5d2ee9bb87d9f5b7e75841e78afc846337",
+    "private/tasks.jsonl": "b32e7ed4e274e8c577afaf84f3f20b5b05f0c520d182ec2eddbaba773ec7257e",
+    "private/solutions.jsonl": "2079bdbed93329f2b8151e603dc1b9a79194931f67a28b7bddd299b7ddeccaf6",
+    "metrics.json": "17e75a7aec73fdcc4fcf37c86a232720f918da259c8032c1ce28ea480a688e98"
   },
   "overlap_audit": {
     "families": 12,
@@ -48,6 +48,7 @@
     "Constraint family kinds are disjoint across splits (public kinds: balanced, tight, skewed_cheap; held-out private kinds: exact_caps, weight_ties, wide_caps), so held-out metrics measure transfer to unseen constraint kinds with the same low-level generator mechanics.",
     "Only three deterministic policies are compared (greedy, repair, exact); no stochastic or learned policy is included, so cost gaps describe heuristic behavior, not state-of-the-art performance.",
     "Cost is scored on the post-event suffix only; locked-prefix cost is excluded consistently across policies and ground truth.",
-    "Impossibility is defined as total remaining capacity below remaining demand; precision is undefined (null) when a policy makes no impossibility claims."
+    "Impossibility is defined as total remaining capacity below remaining demand; precision is undefined (null) when a policy makes no impossibility claims.",
+    "Ground-truth optimality is cross-checked by an independent dynamic-programming oracle bounded to demand <= 100,000 units; larger demands fall back to the marginal-cost solver."
   ]
 }

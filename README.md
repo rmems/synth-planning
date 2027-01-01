@@ -25,6 +25,8 @@ Suffix cost is separable convex quadratic: `cost(x) = sum_i w_i * x_i^2`, scored
 
 All policies check total remaining capacity before allocating and declare `impossible` with a justification when demand cannot be met. Policies never see future events, other policies' outputs, or optimality information.
 
+Ground truth is computed by an independent dynamic-programming oracle (`src/oracle.rs`) over resources x demand, not by the `exact` policy under evaluation. The oracle is bounded to remaining demand <= 100,000 units; larger demands fall back to the verified marginal-cost solver. The benchmark and replay flag any disagreement between `exact` and the oracle.
+
 ## Family split and overlap detection
 
 ```
@@ -37,7 +39,9 @@ families (base scenarios)          variants (4 per family)
 - Splitting happens at the **underlying family** level before any variant is derived; every variant inherits its family split and the offline replay rejects any family that crosses splits.
 - Constraint family kinds: `balanced`, `exact_caps`, `tight`, `weight_ties`, `skewed_cheap`, `wide_caps`. Because kinds cycle in this order and families alternate public/private, each kind belongs to exactly one split: public covers `balanced`, `tight`, `skewed_cheap`; held-out private covers `exact_caps`, `weight_ties`, `wide_caps`. The private split is therefore evaluated on constraint families never exposed in public inputs.
 - Variants vary one capacity by `+-1` and the interruption timing (periods 1, 2, 3, `H`), pairing feasible and infeasible post-event outcomes.
-- **Overlap detection**: canonical SHA-256 signatures for families (`family_signature`) and post-event instances (`instance_signature`). Generation skips colliding variants and the benchmark fails if any family or instance overlap (including cross-split) is detected.
+- **Overlap detection**: canonical SHA-256 signatures for families (`family_signature`, derived from weights, demand, and horizon so replay recomputes it from any variant task) and post-event instances (`instance_signature`). Generation skips colliding variants, keeps family signatures unique, and the benchmark fails if any family or instance overlap (including cross-split) is detected.
+- **Held-out boundary**: each family kind belongs to one split side; generation and replay reject any family kind placed on the wrong side.
+- **Targeted pairing**: even variants target a feasible post-event suffix and odd variants target an infeasible one. When no candidate event can realize the target (for example zero-slack `exact_caps` families where any real loss is infeasible), generation picks the candidate closest to the target and the bundle reports actual feasibility.
 - **No private solution leakage**: `public/tasks.jsonl` contains inputs only; solution keys are forbidden and checked during replay, and public/private task files are disjoint.
 
 ## CLI
@@ -73,7 +77,7 @@ The crate has no external dependencies; all modules (`sha256`, `json`, `rng`) ar
 - **Feasibility**: `valid_feasible / truth_feasible` plus invalid allocations and false impossibility claims.
 - **Cost gap on feasible cases**: mean and max absolute gap (`policy_cost - optimal_cost`) and relative gap, with `denominator_feasible_valid`.
 - **Impossibility claims**: precision (`correct claims / claims`), recall (`correct claims / truth_infeasible`), and false claims, with denominators; precision is `null` when no claims are made.
-- **Provenance**: base seed, per-family seeds, generator version/revision, and SHA-256 input hashes.
+- **Provenance**: base seed (lossless u64 in JSON), per-family seeds, generator version/revision, and SHA-256 input hashes.
 
 ### Release and training eligibility
 

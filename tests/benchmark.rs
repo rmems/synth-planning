@@ -1,7 +1,7 @@
 //! Tests for the synth-planning generator, policies, benchmark bundle, and offline replay.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use synth_planning::benchmark::{
@@ -10,10 +10,11 @@ use synth_planning::benchmark::{
 };
 use synth_planning::generator::{
     audit_cases, family_signature, generate_cases, generate_families, task_instance_signature,
-    BenchConfig, Split,
+    BenchConfig, FamilyKind, Split,
 };
 use synth_planning::json::{self, Json};
 use synth_planning::model::ReplanInput;
+use synth_planning::oracle::min_cost_oracle;
 use synth_planning::policies::{
     allocation_cost, exact_policy, greedy_policy, repair_policy, verify_allocation, PolicyOutput,
 };
@@ -81,6 +82,18 @@ fn json_round_trip_and_escapes() {
         let parsed = json::parse(&text).expect("valid JSON");
         assert_eq!(parsed, value);
     }
+    // Large u64 values round-trip losslessly, and integral floats keep their variant.
+    let big = Json::u64(u64::MAX);
+    assert_eq!(big.to_compact(), "18446744073709551615");
+    assert_eq!(json::parse(&big.to_compact()).unwrap(), big);
+    let big_seed = Json::u64(9_007_199_254_740_993);
+    assert_eq!(json::parse(&big_seed.to_compact()).unwrap(), big_seed);
+    let integral_float = Json::Num(3.0);
+    assert_eq!(integral_float.to_compact(), "3.0");
+    assert_eq!(
+        json::parse(&integral_float.to_compact()).unwrap(),
+        integral_float
+    );
 }
 
 #[test]
@@ -321,15 +334,11 @@ fn generator_is_deterministic_and_split_is_by_family() {
     for case in &cases_a {
         assert_eq!(task_instance_signature(&case.task), case.instance_signature);
         assert_eq!(
-            family_signature(
-                &case.task.weights,
-                &case.task.initial_caps,
-                case.task.demand,
-                case.task.horizon
-            )
-            .len(),
-            64
+            family_signature(&case.task.weights, case.task.demand, case.task.horizon),
+            case.family_signature
         );
+        let kind = FamilyKind::parse(&case.task.family_kind).unwrap();
+        assert_eq!(kind.split(), case.split);
     }
 }
 
@@ -744,5 +753,168 @@ fn cli_benchmark_and_replay_smoke() {
     assert!(version.status.success());
     assert!(String::from_utf8_lossy(&version.stdout).contains("synth-planning"));
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn rewrite_manifest_hash(dir: &Path, rel_path: &str, new_hash: &str) {
+    let manifest_text = fs::read_to_string(dir.join("manifest.json")).unwrap();
+    let manifest_value = json::parse(&manifest_text).unwrap();
+    let mut entries = manifest_value.as_obj().unwrap().clone();
+    for (key, value) in entries.iter_mut() {
+        if key == "input_hashes" {
+            if let Json::Obj(hashes) = value {
+                for (path, hash) in hashes.iter_mut() {
+                    if path == rel_path {
+                        *hash = Json::string(new_hash);
+                    }
+                }
+            }
+        }
+    }
+    fs::write(dir.join("manifest.json"), Json::Obj(entries).to_pretty()).unwrap();
+}
+
+#[test]
+fn oracle_matches_brute_force_and_exact_policy() {
+    let mut rng = Rng::new(0x0d_a7a);
+    for case in 0..250 {
+        let n = rng.range(2, 4) as usize;
+        let weights: Vec<u64> = (0..n).map(|_| rng.range(1, 7)).collect();
+        let caps: Vec<u64> = (0..n).map(|_| rng.range(0, 5)).collect();
+        let total: u64 = caps.iter().sum();
+        let demand = rng.range(1, total.max(1));
+        let expected = brute_force_min(&weights, &caps, demand);
+        let oracle = min_cost_oracle(&weights, &caps, demand);
+        assert_eq!(oracle, expected, "case {}", case);
+        let input = sample_input(&weights, &caps, demand);
+        match (exact_policy(&input), expected) {
+            (PolicyOutput::Allocation(alloc), Some(best)) => {
+                let verification = verify_allocation(&input, &alloc);
+                assert!(verification.valid);
+                assert_eq!(verification.cost, Some(best));
+                assert_eq!(min_cost_oracle(&weights, &caps, demand), Some(best));
+            }
+            (PolicyOutput::Impossible { .. }, None) => assert!(oracle.is_none()),
+            _ => panic!("case {} mismatch", case),
+        }
+    }
+}
+
+#[test]
+fn large_seed_bundles_round_trip_through_replay() {
+    let dir = temp_dir("large-seed");
+    let cfg = BenchConfig {
+        seed: u64::MAX,
+        families: 6,
+        variants_per_family: 2,
+    };
+    run_benchmark(&cfg, &dir).expect("benchmark with u64::MAX seed");
+    let manifest = json::parse(&fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(
+        manifest.get("seed").and_then(|v| v.as_u64()),
+        Some(u64::MAX)
+    );
+    let report = replay_bundle(&dir).expect("replay large seed");
+    assert!(report.ok(), "mismatches: {:?}", report.mismatches);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn replay_reports_malformed_task_rows_without_panicking() {
+    let dir = temp_dir("malformed");
+    run_benchmark(&BenchConfig::default(), &dir).expect("benchmark");
+    let public_text = fs::read_to_string(dir.join("public/tasks.jsonl")).unwrap();
+    let mut lines: Vec<String> = public_text.lines().map(|l| l.to_string()).collect();
+    let mut first = json::parse(&lines[0]).unwrap();
+    let mut entries = first.as_obj().unwrap().clone();
+    for (key, value) in entries.iter_mut() {
+        if key == "nominal_plan" {
+            if let Json::Arr(rows) = value {
+                if let Some(Json::Arr(cells)) = rows.first_mut() {
+                    cells.push(Json::u64(1));
+                }
+            }
+        }
+    }
+    first = Json::Obj(entries);
+    lines[0] = first.to_compact();
+    let tampered = format!("{}\n", lines.join("\n"));
+    fs::write(dir.join("public/tasks.jsonl"), &tampered).unwrap();
+    let hash = synth_planning::sha256::sha256_hex(tampered.as_bytes());
+    rewrite_manifest_hash(&dir, "public/tasks.jsonl", &hash);
+    let report = replay_bundle(&dir).expect("replay should report, not panic");
+    assert!(!report.ok());
+    assert!(
+        report
+            .mismatches
+            .iter()
+            .any(|m| m.contains("invariant errors")),
+        "{:?}",
+        report.mismatches
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn replay_rejects_forged_family_signature_and_split_boundary() {
+    let dir = temp_dir("forged");
+    run_benchmark(&BenchConfig::default(), &dir).expect("benchmark");
+    let solutions_text = fs::read_to_string(dir.join("private/solutions.jsonl")).unwrap();
+    let mut lines: Vec<String> = solutions_text.lines().map(|l| l.to_string()).collect();
+    let mut forged_case_id = String::new();
+    let mut moved_case_id = String::new();
+
+    let first = json::parse(&lines[0]).unwrap();
+    let mut entries = first.as_obj().unwrap().clone();
+    for (key, value) in entries.iter_mut() {
+        if key == "case_id" {
+            forged_case_id = value.as_str().unwrap().to_string();
+        }
+        if key == "family_signature" {
+            *value = Json::string("0".repeat(64));
+        }
+    }
+    lines[0] = Json::Obj(entries).to_compact();
+
+    for line in lines.iter_mut().skip(1) {
+        let value = json::parse(line).unwrap();
+        if value.get("split").and_then(|v| v.as_str()) == Some("private") {
+            let mut entries = value.as_obj().unwrap().clone();
+            for (key, field) in entries.iter_mut() {
+                if key == "case_id" {
+                    moved_case_id = field.as_str().unwrap().to_string();
+                }
+                if key == "split" {
+                    *field = Json::string("public");
+                }
+            }
+            *line = Json::Obj(entries).to_compact();
+            break;
+        }
+    }
+    let new_solutions = format!("{}\n", lines.join("\n"));
+    fs::write(dir.join("private/solutions.jsonl"), &new_solutions).unwrap();
+    let hash = synth_planning::sha256::sha256_hex(new_solutions.as_bytes());
+    rewrite_manifest_hash(&dir, "private/solutions.jsonl", &hash);
+
+    let report = replay_bundle(&dir).expect("replay");
+    assert!(!report.ok());
+    assert!(!forged_case_id.is_empty() && !moved_case_id.is_empty());
+    assert!(
+        report
+            .mismatches
+            .iter()
+            .any(|m| m.contains(&forged_case_id) && m.contains("family_signature")),
+        "{:?}",
+        report.mismatches
+    );
+    assert!(
+        report
+            .mismatches
+            .iter()
+            .any(|m| m.contains(&moved_case_id) && m.contains("held-out split side")),
+        "{:?}",
+        report.mismatches
+    );
     let _ = fs::remove_dir_all(&dir);
 }

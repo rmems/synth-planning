@@ -5,11 +5,13 @@ use std::fs;
 use std::path::Path;
 
 use crate::generator::{
-    audit_cases, audit_signatures, generate_cases, generate_families, task_instance_signature,
-    BaseFamily, BenchConfig, OverlapAudit, Split, GENERATOR_REVISION, GENERATOR_VERSION,
+    audit_cases, audit_signatures, family_signature, generate_cases, generate_families,
+    task_instance_signature, BaseFamily, BenchConfig, FamilyKind, OverlapAudit, Split,
+    GENERATOR_REVISION, GENERATOR_VERSION,
 };
 use crate::json::{self, Json};
 use crate::model::{ReplanInput, ReplanTask};
+use crate::oracle::min_cost_oracle;
 use crate::policies::{
     exact_policy, greedy_policy, repair_policy, verify_allocation, PolicyOutput,
 };
@@ -34,7 +36,7 @@ pub const FORBIDDEN_PUBLIC_KEYS: [&str; 11] = [
     "policies",
 ];
 
-pub const LIMITATIONS: [&str; 7] = [
+pub const LIMITATIONS: [&str; 8] = [
     "Synthetic constraints only: resources are independent, suffix costs are separable quadratic weights, and the only disruption is a single-resource capacity loss at a dated period.",
     "Locked prefixes come from a deterministic marginal-cost nominal plan split across the horizon (remainder in earlier periods); other initial plan styles are out of scope.",
     "Exact optimality relies on integrality and separable convex quadratic cost (marginal-cost greedy); non-convex costs, precedence constraints, or multi-resource disruptions are out of scope.",
@@ -42,6 +44,7 @@ pub const LIMITATIONS: [&str; 7] = [
     "Only three deterministic policies are compared (greedy, repair, exact); no stochastic or learned policy is included, so cost gaps describe heuristic behavior, not state-of-the-art performance.",
     "Cost is scored on the post-event suffix only; locked-prefix cost is excluded consistently across policies and ground truth.",
     "Impossibility is defined as total remaining capacity below remaining demand; precision is undefined (null) when a policy makes no impossibility claims.",
+    "Ground-truth optimality is cross-checked by an independent dynamic-programming oracle bounded to demand <= 100,000 units; larger demands fall back to the marginal-cost solver.",
 ];
 
 /// Release eligibility rule (kept separate from training eligibility).
@@ -89,20 +92,39 @@ pub struct CaseRecord {
     pub policy_outcomes: Vec<PolicyOutcome>,
 }
 
-/// Ground truth for the post-event suffix problem. Uses the exact policy and
-/// verifies its allocation independently before reporting optimal cost.
+/// Ground truth for the post-event suffix problem, taken from an independent
+/// dynamic-programming oracle (not from the exact policy under evaluation).
+/// Demands above the oracle limit fall back to the verified exact solver.
 pub fn ground_truth(input: &ReplanInput) -> Truth {
+    let total_cap: u64 = input
+        .remaining_caps
+        .iter()
+        .fold(0u64, |acc, cap| acc.saturating_add(*cap));
+    if total_cap < input.remaining_demand {
+        return Truth {
+            feasible: false,
+            optimal_cost: None,
+        };
+    }
+    if let Some(cost) = min_cost_oracle(
+        &input.weights,
+        &input.remaining_caps,
+        input.remaining_demand,
+    ) {
+        return Truth {
+            feasible: true,
+            optimal_cost: Some(cost),
+        };
+    }
     match exact_policy(input) {
         PolicyOutput::Allocation(alloc) => {
             let verification = verify_allocation(input, &alloc);
-            match verification.cost {
-                Some(cost) if verification.valid => Truth {
-                    feasible: true,
-                    optimal_cost: Some(cost),
-                },
-                _ => Truth {
-                    feasible: false,
-                    optimal_cost: None,
+            Truth {
+                feasible: verification.valid,
+                optimal_cost: if verification.valid {
+                    verification.cost
+                } else {
+                    None
                 },
             }
         }
@@ -217,6 +239,10 @@ pub fn evaluate_case(
         outcomes.push(score_policy(policy, &input, &truth, &output));
     }
     let held_out = !split.is_public();
+    let kind_boundary_ok = FamilyKind::parse(&task.family_kind)
+        .map(|kind| kind.split() == split)
+        .unwrap_or(false);
+    let eligible = overlap_free && kind_boundary_ok;
     CaseRecord {
         case_id: task.case_id.clone(),
         family_id: task.family_id.clone(),
@@ -224,8 +250,8 @@ pub fn evaluate_case(
         family_signature: family_signature.to_string(),
         instance_signature: instance_signature.to_string(),
         split,
-        release_eligible: release_eligible(split, overlap_free),
-        training_eligible: training_eligible(split, overlap_free, held_out),
+        release_eligible: release_eligible(split, eligible),
+        training_eligible: training_eligible(split, eligible, held_out),
         task: task.clone(),
         truth,
         policy_outcomes: outcomes,
@@ -1112,16 +1138,40 @@ pub fn run_benchmark(cfg: &BenchConfig, out_dir: &Path) -> Result<BenchmarkRun, 
             audit.cross_split_instance_overlaps
         ));
     }
-    let overlap_free = audit.is_clean();
+    // The early return above guarantees a clean audit for every generated case.
+    let overlap_free = true;
     let mut records = Vec::new();
     for case in &cases {
-        records.push(evaluate_case(
+        let kind_boundary_ok = FamilyKind::parse(&case.task.family_kind)
+            .map(|kind| kind.split() == case.split)
+            .unwrap_or(false);
+        if !kind_boundary_ok {
+            return Err(format!(
+                "case '{}': family kind '{}' is on the wrong split side",
+                case.task.case_id, case.task.family_kind
+            ));
+        }
+        let record = evaluate_case(
             &case.task,
             case.split,
             &case.family_signature,
             &case.instance_signature,
             overlap_free,
-        ));
+        );
+        if let Some(exact) = record.policy_outcomes.iter().find(|o| o.policy == "exact") {
+            let agrees = if record.truth.feasible {
+                exact.classification == "valid_feasible" && exact.gap_abs == Some(0)
+            } else {
+                exact.classification == "true_impossible"
+            };
+            if !agrees {
+                return Err(format!(
+                    "exact policy disagrees with independent oracle on case '{}'",
+                    record.case_id
+                ));
+            }
+        }
+        records.push(record);
     }
     let manifest = write_bundle(out_dir, cfg, &families, &records, &audit, &skipped)?;
     Ok(BenchmarkRun {
@@ -1242,6 +1292,7 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
         }
     }
 
+    let mut invalid_cases: HashSet<String> = HashSet::new();
     let mut public_tasks: Vec<ReplanTask> = Vec::new();
     for (index, value) in public_task_jsons.iter().enumerate() {
         let task = task_from_json(value)
@@ -1253,6 +1304,7 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
                 task.case_id,
                 errors.join("; ")
             ));
+            invalid_cases.insert(task.case_id.clone());
         }
         public_tasks.push(task);
     }
@@ -1267,6 +1319,7 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
                 task.case_id,
                 errors.join("; ")
             ));
+            invalid_cases.insert(task.case_id.clone());
         }
         private_tasks.push(task);
     }
@@ -1373,15 +1426,36 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
         }
     }
 
-    // 6. Recompute signatures, audit, and solutions.
+    // 6. Recompute signatures and overlap audit from task-derived values.
+    // Tasks that failed invariants are never passed to the scorer.
     let mut audit_rows: Vec<(String, String, Split, String)> = Vec::new();
-    let mut recomputed_records: Vec<CaseRecord> = Vec::new();
-    let mut policy_count = 0usize;
+    let mut canonical_by_case: HashMap<String, (Split, String, String)> = HashMap::new();
     for stored in &stored_records {
         let (task, _file_split) = match tasks_by_case.get(&stored.case_id) {
             Some(pair) => pair,
             None => continue,
         };
+        if invalid_cases.contains(&stored.case_id) {
+            continue;
+        }
+        let kind_split_ok = FamilyKind::parse(&task.family_kind)
+            .map(|kind| kind.split() == stored.split)
+            .unwrap_or(false);
+        if !kind_split_ok {
+            mismatches.push(format!(
+                "case '{}': family_kind '{}' is not on its declared held-out split side '{}'",
+                stored.case_id,
+                task.family_kind,
+                stored.split.as_str()
+            ));
+        }
+        let expected_family_sig = family_signature(&task.weights, task.demand, task.horizon);
+        if expected_family_sig != stored.family_signature {
+            mismatches.push(format!(
+                "case '{}': stored family_signature does not match task inputs",
+                stored.case_id
+            ));
+        }
         let expected_instance_sig = task_instance_signature(task);
         if expected_instance_sig != stored.instance_signature {
             mismatches.push(format!(
@@ -1389,23 +1463,53 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
                 stored.case_id
             ));
         }
-        let expected_family_sig = crate::generator::family_signature(
-            &task.weights,
-            &task.initial_caps,
-            task.demand,
-            task.horizon,
-        );
-        // variant capacity adjustments can change initial_caps, so only cross-check
-        // family signature consistency between variants, not equality with a variant.
-        let _ = expected_family_sig;
-
-        let recomputed = evaluate_case(
-            task,
+        audit_rows.push((
+            stored.family_id.clone(),
+            expected_family_sig.clone(),
             stored.split,
-            &stored.family_signature,
-            &expected_instance_sig,
-            manifest.audit.is_clean(),
+            expected_instance_sig.clone(),
+        ));
+        canonical_by_case.insert(
+            stored.case_id.clone(),
+            (stored.split, expected_family_sig, expected_instance_sig),
         );
+    }
+
+    let audit = audit_signatures(&audit_rows);
+    if audit != manifest.audit {
+        mismatches.push(format!(
+            "overlap audit mismatch: manifest {:?} vs recomputed {:?}",
+            manifest.audit, audit
+        ));
+    }
+    if !audit.is_clean() {
+        mismatches.push(format!(
+            "overlap audit is not clean: family_overlaps={} instance_overlaps={} cross_split_family={} cross_split_instance={}",
+            audit.family_overlaps,
+            audit.instance_overlaps,
+            audit.cross_split_family_overlaps,
+            audit.cross_split_instance_overlaps
+        ));
+    }
+    let overlap_free = audit.is_clean();
+
+    // 7. Recompute ground truth, policy outcomes, and eligibility from the
+    // canonical task-derived signatures.
+    let mut recomputed_records: Vec<CaseRecord> = Vec::new();
+    let mut policy_count = 0usize;
+    for stored in &stored_records {
+        let (task, _file_split) = match tasks_by_case.get(&stored.case_id) {
+            Some(pair) => pair,
+            None => continue,
+        };
+        if invalid_cases.contains(&stored.case_id) {
+            continue;
+        }
+        let (split, family_sig, instance_sig) = match canonical_by_case.get(&stored.case_id) {
+            Some(values) => values,
+            None => continue,
+        };
+        let recomputed = evaluate_case(task, *split, family_sig, instance_sig, overlap_free);
         if recomputed.truth != stored.truth {
             mismatches.push(format!(
                 "case '{}': ground truth mismatch (stored feasible={} cost={:?}, recomputed feasible={} cost={:?})",
@@ -1455,30 +1559,7 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
                 ));
             }
         }
-        audit_rows.push((
-            stored.family_id.clone(),
-            stored.family_signature.clone(),
-            stored.split,
-            expected_instance_sig.clone(),
-        ));
         recomputed_records.push(recomputed);
-    }
-
-    let audit = audit_signatures(&audit_rows);
-    if audit != manifest.audit {
-        mismatches.push(format!(
-            "overlap audit mismatch: manifest {:?} vs recomputed {:?}",
-            manifest.audit, audit
-        ));
-    }
-    if !audit.is_clean() {
-        mismatches.push(format!(
-            "overlap audit is not clean: family_overlaps={} instance_overlaps={} cross_split_family={} cross_split_instance={}",
-            audit.family_overlaps,
-            audit.instance_overlaps,
-            audit.cross_split_family_overlaps,
-            audit.cross_split_instance_overlaps
-        ));
     }
 
     // Cross-split family check.
@@ -1499,7 +1580,7 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
         ));
     }
 
-    // 7. Metrics comparison.
+    // 8. Metrics comparison.
     let recomputed_metrics = metrics_json(&recomputed_records, manifest.seed);
     let stored_metrics_text = read_text(&bundle_dir.join("metrics.json"))?;
     let stored_metrics = json::parse(&stored_metrics_text)
@@ -1508,7 +1589,7 @@ pub fn replay_bundle(bundle_dir: &Path) -> Result<ReplayReport, String> {
         mismatches.push("metrics.json differs from recomputed metrics".to_string());
     }
 
-    // 8. Manifest consistency.
+    // 9. Manifest consistency.
     let public_count = public_tasks.len();
     let private_count = private_tasks.len();
     let release_count = stored_records.iter().filter(|r| r.release_eligible).count();

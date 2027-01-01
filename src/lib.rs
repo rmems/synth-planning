@@ -5,6 +5,7 @@ pub mod benchmark;
 pub mod generator;
 pub mod json;
 pub mod model;
+pub mod oracle;
 pub mod policies;
 pub mod rng;
 pub mod sha256;

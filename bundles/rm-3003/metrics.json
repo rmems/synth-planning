@@ -1,7 +1,7 @@
 {
   "bundle_version": "rm-3003.v1",
   "generator_version": "0.1.0",
-  "generator_revision": "synth-planning 0.1.0 (rev 1)",
+  "generator_revision": "synth-planning 0.1.0 (rev 2)",
   "seed": 3003,
   "cases": {
     "total": 48,
@@ -24,7 +24,7 @@
       "feasibility": {
         "valid_feasible": 23,
         "denominator_truth_feasible": 23,
-        "rate": 1
+        "rate": 1.0
       },
       "cost_gap_absolute": {
         "mean": 19.217391304347824,
@@ -32,16 +32,16 @@
         "denominator_feasible_valid": 23
       },
       "cost_gap_relative": {
-        "mean": 0.09365588685705424,
-        "max": 0.5757575757575758,
+        "mean": 0.05701516953208885,
+        "max": 0.5901639344262295,
         "denominator_feasible_valid": 23
       },
       "impossibility": {
         "claims": 25,
         "correct": 25,
-        "precision": 1,
+        "precision": 1.0,
         "precision_denominator_claims": 25,
-        "recall": 1,
+        "recall": 1.0,
         "recall_denominator_infeasible": 25
       }
     },
@@ -55,24 +55,24 @@
       "feasibility": {
         "valid_feasible": 23,
         "denominator_truth_feasible": 23,
-        "rate": 1
+        "rate": 1.0
       },
       "cost_gap_absolute": {
-        "mean": 1.3043478260869565,
+        "mean": 0.5652173913043478,
         "max": 10,
         "denominator_feasible_valid": 23
       },
       "cost_gap_relative": {
-        "mean": 0.043242471428378476,
-        "max": 0.5,
+        "mean": 0.005975390683036859,
+        "max": 0.13513513513513514,
         "denominator_feasible_valid": 23
       },
       "impossibility": {
         "claims": 25,
         "correct": 25,
-        "precision": 1,
+        "precision": 1.0,
         "precision_denominator_claims": 25,
-        "recall": 1,
+        "recall": 1.0,
         "recall_denominator_infeasible": 25
       }
     },
@@ -86,24 +86,24 @@
       "feasibility": {
         "valid_feasible": 23,
         "denominator_truth_feasible": 23,
-        "rate": 1
+        "rate": 1.0
       },
       "cost_gap_absolute": {
-        "mean": 0,
+        "mean": 0.0,
         "max": 0,
         "denominator_feasible_valid": 23
       },
       "cost_gap_relative": {
-        "mean": 0,
-        "max": 0,
+        "mean": 0.0,
+        "max": 0.0,
         "denominator_feasible_valid": 23
       },
       "impossibility": {
         "claims": 25,
         "correct": 25,
-        "precision": 1,
+        "precision": 1.0,
         "precision_denominator_claims": 25,
-        "recall": 1,
+        "recall": 1.0,
         "recall_denominator_infeasible": 25
       }
     }
@@ -122,10 +122,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 17,
+          "cost_gap_absolute_mean": 14.666666666666666,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "repair": {
@@ -133,10 +133,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 2.3333333333333335,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "exact": {
@@ -144,10 +144,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         }
       }
@@ -165,10 +165,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "repair": {
@@ -176,10 +176,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "exact": {
@@ -187,10 +187,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         }
       }
@@ -208,10 +208,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "repair": {
@@ -219,10 +219,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "exact": {
@@ -230,10 +230,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         }
       }
@@ -251,10 +251,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "repair": {
@@ -262,10 +262,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "exact": {
@@ -273,10 +273,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         }
       }
@@ -294,10 +294,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "repair": {
@@ -305,10 +305,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "exact": {
@@ -316,10 +316,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         }
       }
@@ -337,10 +337,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "repair": {
@@ -348,10 +348,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "exact": {
@@ -359,10 +359,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         }
       }
@@ -380,10 +380,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "repair": {
@@ -391,10 +391,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         },
         "exact": {
@@ -402,10 +402,10 @@
           "truth_infeasible": 3,
           "valid_feasible": 1,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 1,
           "impossibility_claims": 3,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 3
         }
       }
@@ -426,7 +426,7 @@
           "cost_gap_absolute_mean": null,
           "cost_gap_denominator": 0,
           "impossibility_claims": 4,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 4
         },
         "repair": {
@@ -437,7 +437,7 @@
           "cost_gap_absolute_mean": null,
           "cost_gap_denominator": 0,
           "impossibility_claims": 4,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 4
         },
         "exact": {
@@ -448,7 +448,7 @@
           "cost_gap_absolute_mean": null,
           "cost_gap_denominator": 0,
           "impossibility_claims": 4,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 4
         }
       }
@@ -466,10 +466,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 5,
+          "cost_gap_absolute_mean": 5.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "repair": {
@@ -477,10 +477,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "exact": {
@@ -488,10 +488,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         }
       }
@@ -509,7 +509,7 @@
           "truth_infeasible": 0,
           "valid_feasible": 4,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 5,
+          "cost_gap_absolute_mean": 2.5,
           "cost_gap_denominator": 4,
           "impossibility_claims": 0,
           "impossibility_precision": null,
@@ -520,7 +520,7 @@
           "truth_infeasible": 0,
           "valid_feasible": 4,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 5,
+          "cost_gap_absolute_mean": 2.5,
           "cost_gap_denominator": 4,
           "impossibility_claims": 0,
           "impossibility_precision": null,
@@ -531,7 +531,7 @@
           "truth_infeasible": 0,
           "valid_feasible": 4,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 4,
           "impossibility_claims": 0,
           "impossibility_precision": null,
@@ -552,10 +552,10 @@
           "truth_infeasible": 2,
           "valid_feasible": 2,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 2,
           "impossibility_claims": 2,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 2
         },
         "repair": {
@@ -563,10 +563,10 @@
           "truth_infeasible": 2,
           "valid_feasible": 2,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 2,
           "impossibility_claims": 2,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 2
         },
         "exact": {
@@ -574,10 +574,10 @@
           "truth_infeasible": 2,
           "valid_feasible": 2,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 2,
           "impossibility_claims": 2,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 2
         }
       }
@@ -595,10 +595,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 118.66666666666667,
+          "cost_gap_absolute_mean": 124.33333333333333,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "repair": {
@@ -606,10 +606,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 1,
+          "cost_gap_absolute_mean": 1.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         },
         "exact": {
@@ -617,10 +617,10 @@
           "truth_infeasible": 1,
           "valid_feasible": 3,
           "invalid_allocations": 0,
-          "cost_gap_absolute_mean": 0,
+          "cost_gap_absolute_mean": 0.0,
           "cost_gap_denominator": 3,
           "impossibility_claims": 1,
-          "impossibility_precision": 1,
+          "impossibility_precision": 1.0,
           "impossibility_precision_denominator": 1
         }
       }

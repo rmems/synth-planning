@@ -40,3 +40,4 @@ These two flags are computed and stored separately per case.
 - Only three deterministic policies are compared (greedy, repair, exact); no stochastic or learned policy is included, so cost gaps describe heuristic behavior, not state-of-the-art performance.
 - Cost is scored on the post-event suffix only; locked-prefix cost is excluded consistently across policies and ground truth.
 - Impossibility is defined as total remaining capacity below remaining demand; precision is undefined (null) when a policy makes no impossibility claims.
+- Ground-truth optimality is cross-checked by an independent dynamic-programming oracle bounded to demand <= 100,000 units; larger demands fall back to the marginal-cost solver.

@@ -70,7 +70,7 @@ pub fn allocate_by_marginal(
         if alloc[i] > caps[i] {
             return None;
         }
-        headroom += caps[i] - alloc[i];
+        headroom = headroom.saturating_add(caps[i] - alloc[i]);
     }
     if headroom < need {
         return None;
@@ -181,7 +181,7 @@ pub fn repair_policy(input: &ReplanInput) -> PolicyOutput {
     let mut assigned: u64 = 0;
     for i in 0..n {
         alloc[i] = input.planned_suffix[i].min(input.remaining_caps[i]);
-        assigned += alloc[i];
+        assigned = assigned.saturating_add(alloc[i]);
     }
     if assigned > input.remaining_demand {
         return PolicyOutput::Impossible {
