@@ -1,5 +1,6 @@
 use crate::{EPS, Problem, decimal_within_cap};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 pub const REPLAN_VERSION: &str = "replan-v1";
 
@@ -279,6 +280,11 @@ pub fn evaluate_candidate(
 ) -> Result<ReplanScore, String> {
     initial.validate().map_err(str::to_string)?;
     request.validate(initial).map_err(str::to_string)?;
+    let canonical =
+        serde_json::to_vec(initial).map_err(|error| format!("invalid initial: {error}"))?;
+    if format!("{:x}", Sha256::digest(&canonical)) != request.initial_sha256 {
+        return Err("initial digest mismatch".into());
+    }
     let raw: RawCandidate =
         serde_json::from_slice(candidate).map_err(|error| format!("invalid candidate: {error}"))?;
     if raw.version != REPLAN_VERSION {

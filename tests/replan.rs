@@ -562,3 +562,25 @@ fn structural_checks_and_odd_seed_verification() {
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("invalid candidate"));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn library_rejects_mismatched_initial_observation() {
+    use synth_planning::replan::{Initial, Request, evaluate_candidate};
+    let root = temp_dir("replan-library");
+    let out = root.join("out");
+    assert!(generate(&out, "42").status.success());
+    let case_dir = out.join("feasible");
+    let mut initial: Initial =
+        serde_json::from_slice(&fs::read(case_dir.join("initial.json")).unwrap()).unwrap();
+    let request: Request =
+        serde_json::from_slice(&fs::read(case_dir.join("request.json")).unwrap()).unwrap();
+    let candidate = fs::read(case_dir.join("answer.json")).unwrap();
+    let accepted = evaluate_candidate(&initial, &request, &candidate).unwrap();
+    assert!(accepted.accepted);
+    initial.days[0].problem.weights[0] = 2;
+    assert_eq!(
+        evaluate_candidate(&initial, &request, &candidate).unwrap_err(),
+        "initial digest mismatch"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
