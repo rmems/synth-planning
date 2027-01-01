@@ -45,3 +45,14 @@ The CLI checks each original decimal token against zero and its cap before
 converting it to floating point. Demand and cost calculations use floating
 point. Generated files use exclusive creation in a fresh directory. An
 interrupted run can leave partial files and needs a different destination.
+
+## Exhaustive cross-check
+
+The independent enumerator in `src/enumerator.rs` visits small integer allocations without calling the analytic solver or the generator. The frozen fixture `tests/fixtures/cross_check_100.json` contains 100 seeded cases: 20 exact-cap, 20 tie, 40 general and 20 impossible-demand cases.
+
+```sh
+cargo test --locked --offline --test cross_check_100
+cargo run --locked --offline --example crosscheck
+```
+
+The cross-check compares feasible integer optima with enumeration, checks that the continuous optimum respects caps and costs no more than the best integer solution, and separates an empty coarse grid from physical infeasibility. The deliberately faulty index-order greedy policy is rejected on 45 of 100 cases; its smallest failing seed is 1, retained as a regression case.

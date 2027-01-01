@@ -1,3 +1,6 @@
+pub mod crosscheck;
+pub mod enumerator;
+
 use serde::{Deserialize, Serialize};
 
 pub const VERSION: &str = "allocation-v1";
@@ -85,7 +88,7 @@ impl Problem {
             let equal_share = free
                 .iter()
                 .all(|&i| self.weights[i] == self.weights[free[0]])
-                .then(|| remaining / before as f64);
+                .then_some(remaining / before as f64);
             free.retain(|&i| {
                 let share = equal_share.unwrap_or_else(|| level / f64::from(self.weights[i]));
                 let cap = f64::from(self.caps[i]);
